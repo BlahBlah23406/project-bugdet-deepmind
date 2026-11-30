@@ -9,6 +9,7 @@ Mega → Host: one JSON object per line (`\n`). Never print anything that isn't 
 - Motor "j2" = RIGHT differential motor, socket A2: STEP D27, DIR D29.
   Motor "j3" = LEFT differential motor, socket A1: STEP D23, DIR D25.
   Motor "j4" = TOP motor (lift, vertical rotation), socket A3: STEP D31, DIR D33. See "Top motor (v6)".
+  Motor "j5" = ROTATION motor, socket A5: STEP D39, DIR D41. See "Rotation motor (v8)".
 - EN for all drivers: D43 (LOW = on).  A4988, 1/8 microstep → 1600 steps per motor rev (200 × 8).
 - j2 and j3 are the two NEMA 17s of the arm's **differential**: both motors same way = PITCH,
   opposite ways = ROLL. Mixing (in motor steps):  j2 = pitch + roll,  j3 = pitch − roll.
@@ -130,6 +131,28 @@ Every 500 ms, after a `st` line (never in the same loop pass as one):
 - EEPROM layout version 4 appends `pos4`, `liftGear`, `inv4` to the end of the saved block. A version 3 save is
   upgraded in place (claw, limits and speed kept) and comes up untrusted, so press `Z` once after upgrading.
 
+## Rotation motor (v8)
+- A fourth stepper, `j5`, on socket A5 (STEP D39, DIR D41, shared EN D43). Its own joint, "rotation", jogged
+  independently like the lift. Rotation angle (deg) = j5 steps / (1600 × `rgear` / 360). Same speed, accel,
+  watchdog, drivers-off and limit-switch rules. No soft limits yet.
+- Commands gain one more optional last field: `V <pitch> <roll> <claw> [<lift> [<rot>]]`,
+  `M <j2> <j3> [<j4> [<j5>]]`, `G <pitch> <roll> [<lift_deg> [<rot_deg>]]` (without it rotation stays put),
+  `CFG <gear> <max> <accel> [<liftGear> [<rotGear>]]`, `INV <j2> <j3> [<j4> [<j5>]]`. `Z` also zeroes rotation.
+- `st` adds `"j5":<steps>,"o":<rotation deg, 1 dp>`. `cfg` adds `"rgear"` and `inv` becomes `[j2,j3,j4,j5]`.
+- EEPROM layout version 6 appends `pos5`, `rotGear`, `inv5`. A version 5 save is upgraded in place and comes up
+  untrusted, so press `Z` once after upgrading.
+
+## Wrist servo (v9)
+- A second goBILDA 300° servo turns the wrist. Signal on **D22** (the LIM1 header), so D22 is no longer a limit
+  switch: the first character of `st.lim` is always `-`. Pulse 500–2500 µs = 0–300°, same speed as the claw (120°/s).
+- The wrist angle `w` is the servo angle itself (no open point or direction flip). Default 150°, limits 0..300.
+- `V <pitch> <roll> <claw> [<lift> [<rot> [<wrist>]]]`: wrist −100..100, + = larger angle, stops at the limits.
+  `GW <deg>` moves there (refused outside the limits). `KW <min> <max>` sets the limits (0 <= min < max <= 300, saved).
+  `S` and the watchdog hold the wrist where it is.
+- `st` adds `"w":<deg, 1 dp>`. `cfg` adds `"wmin"`, `"wmax"`.
+- EEPROM layout version 7 appends `wristPos`, `wristMin`, `wristMax`. A version 6 save is upgraded in place with the
+  wrist at 150° (it moves there on the next power-up); everything else, including trust, is kept.
+
 ## Claw is a servo (v2, replaces the 28BYJ-48 notes below)
 - goBILDA 2000 Series Dual Mode servo (Torque), 300° range. Signal on **D11** (J27 IN4, pin 4; IN1–IN3 unused). Pulse 500–2500 µs = 0–300°.
   Power: the servo can draw over 2 A when it grips, which the Arduino's 5V can't supply. Feed its red wire from
@@ -142,6 +165,10 @@ Every 500 ms, after a `st` line (never in the same loop pass as one):
   never stepping more than the rate allows. `GC <deg>` moves there at 120°/s. `S` / watchdog: claw holds where it is.
 - `HC` = go to open (c = 0). `ZC` = the current servo angle becomes the open point (c = 0).
   `KC` = close limit = current c. New: `CDIR` flips dir (saved, and `open` stays put).
+- Claw min limit (v7, EEPROM layout version 5): `cmin` (default 5°) is the lowest `c` the claw may be sent to;
+  `cmax` now defaults to 180°. `KL <min> <max>` sets both (0 <= min < max <= 300, saved). `HC` and holding open
+  stop at `cmin`; `GC` refuses targets outside `cmin..cmax`; `KC` must be above `cmin`. `cfg` adds `"cmin"`.
+  A version 4 save is upgraded in place with cmin 5 and cmax 180 (other settings and trust kept).
 - On boot, write the saved claw angle before `attach()` so the servo doesn't jump to the middle first.
 - `cfg` gains `"copen":<servo deg>,"cdir":<1|-1>`.
 
