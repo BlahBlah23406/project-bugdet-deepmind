@@ -1,6 +1,6 @@
 # Robot Arm Dashboard
 
-Control the arm (the left/right differential, the top lift motor and the servo claw) from your keyboard.
+Control the arm (the left/right differential, the top lift motor, the rotation motor, the wrist servo and the servo claw) from your keyboard.
 
 ## Motor sockets
 
@@ -9,6 +9,7 @@ Control the arm (the left/right differential, the top lift motor and the servo c
 | Right (j2) | A2 | pitch / roll, together with the left motor |
 | Left (j3) | A1 | pitch / roll, together with the right motor |
 | Top (j4) | A3 | lift: vertical rotation, on its own |
+| Rotation (j5) | A5 | rotation, on its own |
 
 If a motor turns the wrong way, tick its **Invert** box in the dashboard.
 
@@ -23,22 +24,55 @@ Only one program can use the Arduino at a time, so close the Arduino Serial Moni
 
 No arm? Click **Start Demo / Simulator** to try it.
 
+## Holo Lab (3D view and point-to-move)
+
+Click **◈ Holo Lab** in the dashboard header (or open `index.html#holo`) for a full-screen holographic 3D view of the
+arm. It uses the dashboard's connection, so connect (or start the simulator) in either place. **Esc** or **Exit** goes back.
+The jog keys (W/S, A/D, R/F, T/G, Y/H, arrows, Space = stop) still work inside it.
+
+- The cyan arm is where the arm is now (from telemetry). The amber arm is the target.
+- Joints, base up: shoulder pitch and roll (the j2/j3 differential), elbow (j4), forearm roll (j5, the motor at the wrist
+  end of the forearm that spins the wrist and claw), wrist servo, claw. The base does not rotate (no motor for it in the
+  code yet), so sideways reach comes from the shoulder roll.
+- **Joint Control:** drag a slider. On release the arm moves there (`G` for the steppers, `GW` wrist, `GC` claw).
+- **Target Lock:** click in the view (or type X/Y/Z in mm) to put the claw's grip point there. The glowing grid is the
+  floor (the bench top, z = 0, 50 mm squares). Move **Target plane** below 0 to reach under the bench edge.
+  To aim in the air (or lower), click a spot, then hold **Shift and drag up/down** (or Shift+scroll): the target rises
+  above that spot, the dashed line shows its height over the floor, and the arm moves when you let go.
+  Green reticle = reachable, red = not (the reason is shown). The dashed circle is the furthest reach at that height.
+- Moves are only sent when the position is trusted (Zero first) and the drivers are on. With nothing connected it's a preview.
+- **Calibration:** the lengths come from the CAD renders. Measure the real arm and enter them, and flip a direction (±1)
+  if the model turns the opposite way from the real joint. Home is the arm straight up with the wrist at 150°.
+  Saved in the browser.
+- Anything below the floor turns dim violet, so you can see when the claw is under the bench.
+- Needs internet once to load three.js and the fonts.
+- Tests: `node tools/test_arm3d_kinematics.js` (maths), and `tools/holo_live_test.js` (26 live scenario and edge tests:
+  paste it into the DevTools console of the dashboard, then run `await holoLiveTest()`; it drives the simulator, so
+  disconnect the real arm first). `dashboard/holo/dev-model.html` previews the arm model on its own.
+
 ## Keys
 
 | Key | Does |
 |---|---|
-| W / S | Pitch up / down |
-| A / D | Roll left / right |
+| W / S | Roll left / right |
+| A / D | Pitch up / down |
 | R / F | Lift up / down (top motor) |
-| → / ← | Claw open / close |
+| T / G | Rotate + / − (rotation motor) |
+| Y / H | Wrist + / − (wrist servo) |
+| → / ← | Claw close / open |
 | ↑ / ↓ | Faster / slower |
 | Shift | Slow, precise moves (hold) |
 | Space | Stop everything |
 | E | Motors on / off |
 | Z | Set this pose as zero |
-| H | Open the claw |
+| O | Open the claw |
 
 Hold a key to move. Let go to stop.
+
+## Wrist servo wiring
+
+goBILDA 300° servo on the **LIM1** header: signal → **D22**, power and ground the same way as the claw servo
+below (its own supply, grounds joined). LIM1 is no longer a limit switch.
 
 ## Claw servo wiring
 
@@ -83,9 +117,11 @@ Enter it in **Estimate from Vref**. Coil current limit = Vref × 1.25 A.
 
 ## First time on a new arm
 
-1. Move the arm (including the lift) to its home pose and press **Z**.
-2. Move the claw to fully open and click **Set open point here**. Then close it as far as it
-   should go and click **Set close limit here**. If → closes it, click **Flip claw direction**.
+1. Move the arm (including the lift and rotation) to its home pose and press **Z**.
+2. Claw limits default to 5° (min) and 180° (max). Change them with **Claw Min / Claw Max** and
+   **Apply Claw Limits**.
+3. Move the claw to fully open and click **Set open point here**. Then close it as far as it
+   should go and click **Set close limit here**. If ← closes it, click **Flip claw direction**.
 
 The arm motors have no position sensors, so the arm counts its steps. If the page says the position
 is not verified, do step 1 again. The servo always knows its own position.

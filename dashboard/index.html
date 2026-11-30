@@ -5,6 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
   <title>Robot Arm Control Dashboard</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap">
+  <link rel="stylesheet" href="holo/holo.css">
   <style>
     :root {
       color-scheme: light dark;
@@ -750,6 +762,7 @@
     <div class="conn-controls">
       <button type="button" id="btnConnect" class="primary">Connect USB Serial</button>
       <button type="button" id="btnSim">Start Demo / Simulator</button>
+      <button type="button" id="btnHolo" class="primary" title="Full-screen 3D arm view">◈ Holo Lab</button>
       <button type="button" id="btnRefresh" title="Send ? to fetch cfg and st" disabled>Refresh (?)</button>
       <button type="button" id="btnStopTop" class="stop-btn" title="Emergency Ramped Stop (Space)">STOP (Space)</button>
     </div>
@@ -819,6 +832,22 @@
           </svg>
         </div>
 
+        <!-- Rotation Gauge -->
+        <div class="gauge-item">
+          <div class="gauge-top">
+            <div>
+              <span class="gauge-label">Rotation (A5)</span>
+              <span class="gauge-limit-text">[No limits]</span>
+            </div>
+            <span class="gauge-val"><span id="valRot">0.0</span>°</span>
+          </div>
+          <svg class="gauge-svg" viewBox="0 0 300 24" aria-label="Rotation angle gauge">
+            <rect x="0" y="6" width="300" height="12" rx="6" fill="var(--border)" />
+            <line x1="150" y1="3" x2="150" y2="21" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="2,2" />
+            <circle id="svgRotNeedle" cx="150" cy="12" r="7" fill="var(--brand)" stroke="var(--panel)" stroke-width="2" />
+          </svg>
+        </div>
+
         <!-- Claw Gauge -->
         <div class="gauge-item">
           <div class="gauge-top">
@@ -832,6 +861,22 @@
             <rect x="0" y="6" width="300" height="12" rx="6" fill="var(--border)" />
             <rect id="svgClawFill" x="0" y="6" width="0" height="12" rx="6" fill="var(--ok)" opacity="0.65" />
             <circle id="svgClawNeedle" cx="0" cy="12" r="7" fill="var(--ok)" stroke="var(--panel)" stroke-width="2" />
+          </svg>
+        </div>
+
+        <!-- Wrist Gauge -->
+        <div class="gauge-item">
+          <div class="gauge-top">
+            <div>
+              <span class="gauge-label">Wrist (D22)</span>
+              <span id="wristLimLabel" class="gauge-limit-text">[0.0° .. 300.0°]</span>
+            </div>
+            <span class="gauge-val"><span id="valWrist">150.0</span>°</span>
+          </div>
+          <svg class="gauge-svg" viewBox="0 0 300 24" aria-label="Wrist angle gauge">
+            <rect x="0" y="6" width="300" height="12" rx="6" fill="var(--border)" />
+            <rect id="svgWristFill" x="0" y="6" width="150" height="12" rx="6" fill="var(--ok)" opacity="0.65" />
+            <circle id="svgWristNeedle" cx="150" cy="12" r="7" fill="var(--ok)" stroke="var(--panel)" stroke-width="2" />
           </svg>
         </div>
       </div>
@@ -849,6 +894,10 @@
         <div class="stat-box">
           <span class="stat-label">Top j4 (A3)</span>
           <span class="stat-value"><span id="valJ4">0</span> stp</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Rotation j5 (A5)</span>
+          <span class="stat-value"><span id="valJ5">0</span> stp</span>
         </div>
         <div class="stat-box">
           <span class="stat-label">Drivers (D43)</span>
@@ -872,7 +921,7 @@
       <div class="sub-section">
         <p class="sub-title">Limit Switches (D22..D30)</p>
         <div class="switches-row">
-          <span id="limD22" class="sw-pill sw-none" title="Pin D22">D22: -</span>
+          <span id="limD22" class="sw-pill sw-none" title="Pin D22 (wrist servo)">D22 (wrist servo): -</span>
           <span id="limD24" class="sw-pill sw-none" title="Pin D24">D24: -</span>
           <span id="limD26" class="sw-pill sw-none" title="Pin D26">D26: -</span>
           <span id="limD28" class="sw-pill sw-none" title="Pin D28">D28: -</span>
@@ -1013,13 +1062,13 @@
         <div></div>
         <button type="button" class="jog-btn" data-jog-pitch="1" id="btnJogPitchUp">
           <span>▲ Pitch +</span>
-          <span class="key-hint">W</span>
+          <span class="key-hint">A</span>
         </button>
         <div></div>
 
         <button type="button" class="jog-btn" data-jog-roll="-1" id="btnJogRollLeft">
           <span>◄ Roll −</span>
-          <span class="key-hint">A</span>
+          <span class="key-hint">W</span>
         </button>
         <button type="button" class="jog-btn danger-btn" id="btnJogStopCenter" title="Stop Everything (Space)">
           <span>STOP</span>
@@ -1027,28 +1076,43 @@
         </button>
         <button type="button" class="jog-btn" data-jog-roll="1" id="btnJogRollRight">
           <span>Roll + ►</span>
-          <span class="key-hint">D</span>
+          <span class="key-hint">S</span>
         </button>
 
         <div></div>
         <button type="button" class="jog-btn" data-jog-pitch="-1" id="btnJogPitchDown">
           <span>▼ Pitch −</span>
-          <span class="key-hint">S</span>
+          <span class="key-hint">D</span>
         </button>
         <div></div>
       </div>
 
-      <!-- Claw Hold Buttons (Matches ArmKeys.ps1: Left = Close, Right = Open) -->
+      <!-- Claw Hold Buttons (Right = Close, Left = Open) -->
       <div class="sub-section">
         <p class="sub-title">Claw Jog (0° = Open, Counts Up Closing)</p>
         <div class="claw-jog-row">
           <button type="button" class="jog-btn" data-jog-claw="1" id="btnJogClawClose">
             <span>►◄ Claw Close (+)</span>
-            <span class="key-hint">← Left Arrow</span>
+            <span class="key-hint">Right Arrow →</span>
           </button>
           <button type="button" class="jog-btn" data-jog-claw="-1" id="btnJogClawOpen">
             <span>◄► Claw Open (−)</span>
-            <span class="key-hint">Right Arrow →</span>
+            <span class="key-hint">← Left Arrow</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Wrist Hold Buttons -->
+      <div class="sub-section">
+        <p class="sub-title">Wrist Jog (D22 Servo, 0°..300°)</p>
+        <div class="claw-jog-row">
+          <button type="button" class="jog-btn" data-jog-wrist="1" id="btnJogWristPlus">
+            <span>Wrist +</span>
+            <span class="key-hint">Y</span>
+          </button>
+          <button type="button" class="jog-btn" data-jog-wrist="-1" id="btnJogWristMinus">
+            <span>Wrist −</span>
+            <span class="key-hint">H</span>
           </button>
         </div>
       </div>
@@ -1064,6 +1128,21 @@
           <button type="button" class="jog-btn" data-jog-lift="-1" id="btnJogLiftDown">
             <span>▼ Lift −</span>
             <span class="key-hint">F</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Rotation Hold Buttons -->
+      <div class="sub-section">
+        <p class="sub-title">Rotation Jog (A5)</p>
+        <div class="claw-jog-row">
+          <button type="button" class="jog-btn" data-jog-rot="1" id="btnJogRotPlus">
+            <span>Rotate +</span>
+            <span class="key-hint">T</span>
+          </button>
+          <button type="button" class="jog-btn" data-jog-rot="-1" id="btnJogRotMinus">
+            <span>Rotate −</span>
+            <span class="key-hint">G</span>
           </button>
         </div>
       </div>
@@ -1085,21 +1164,25 @@
       <div class="sub-section">
         <p class="sub-title">Live Keyboard Visualizer</p>
         <div class="keycaps-wrap" id="keyVisualizer">
-          <div class="keycap" data-keycap="KeyW">W<span>Pitch+</span></div>
-          <div class="keycap" data-keycap="KeyS">S<span>Pitch−</span></div>
-          <div class="keycap" data-keycap="KeyA">A<span>Roll−</span></div>
-          <div class="keycap" data-keycap="KeyD">D<span>Roll+</span></div>
+          <div class="keycap" data-keycap="KeyW">W<span>Roll−</span></div>
+          <div class="keycap" data-keycap="KeyS">S<span>Roll+</span></div>
+          <div class="keycap" data-keycap="KeyA">A<span>Pitch+</span></div>
+          <div class="keycap" data-keycap="KeyD">D<span>Pitch−</span></div>
           <div class="keycap" data-keycap="KeyR">R<span>Lift+</span></div>
           <div class="keycap" data-keycap="KeyF">F<span>Lift−</span></div>
-          <div class="keycap" data-keycap="ArrowLeft">←<span>Close</span></div>
-          <div class="keycap" data-keycap="ArrowRight">→<span>Open</span></div>
+          <div class="keycap" data-keycap="KeyT">T<span>Rotate+</span></div>
+          <div class="keycap" data-keycap="KeyG">G<span>Rotate−</span></div>
+          <div class="keycap" data-keycap="KeyY">Y<span>Wrist+</span></div>
+          <div class="keycap" data-keycap="KeyH">H<span>Wrist−</span></div>
+          <div class="keycap" data-keycap="ArrowLeft">←<span>Open</span></div>
+          <div class="keycap" data-keycap="ArrowRight">→<span>Close</span></div>
           <div class="keycap" data-keycap="ArrowUp">↑<span>Spd+</span></div>
           <div class="keycap" data-keycap="ArrowDown">↓<span>Spd−</span></div>
           <div class="keycap" data-keycap="Shift">Shift<span>25%</span></div>
           <div class="keycap" data-keycap="Space">Space<span>STOP</span></div>
           <div class="keycap" data-keycap="KeyE">E<span>Drv</span></div>
           <div class="keycap" data-keycap="KeyZ">Z<span>Zero</span></div>
-          <div class="keycap" data-keycap="KeyH">H<span>OpenC</span></div>
+          <div class="keycap" data-keycap="KeyO">O<span>OpenC</span></div>
           <div class="keycap" data-keycap="Question">?<span>Query</span></div>
         </div>
       </div>
@@ -1126,18 +1209,40 @@
         <div class="form-row">
           <button type="button" id="btnZeroTrigger" class="warn-btn" style="flex:1;">Zero Arm (Z)</button>
           <div id="zeroConfirmBox" class="inline-confirm hidden">
-            <span>Set Pitch, Roll &amp; Lift = 0 and trust?</span>
+            <span>Set Pitch, Roll, Lift &amp; Rotation = 0 and trust?</span>
             <button type="button" id="btnZeroConfirmYes" class="primary">Confirm Zero</button>
             <button type="button" id="btnZeroConfirmNo">Cancel</button>
           </div>
         </div>
         <div class="form-row">
-          <button type="button" id="btnClawHome" title="Open claw (HC, Key H)">Open claw (H)</button>
+          <button type="button" id="btnClawHome" title="Open claw (HC, Key O)">Open claw (O)</button>
           <button type="button" id="btnClawZero" title="Set current servo angle as open point (ZC)">Set open point here</button>
           <button type="button" id="btnClawSetMax" title="Set claw close limit to current angle (KC)">Set close limit here</button>
           <button type="button" id="btnClawFlipDir" title="Flip claw servo direction (CDIR)">Flip claw direction</button>
         </div>
         <p id="clawServoInfo" style="margin:0; font-size:0.78rem; color:var(--muted);">Servo open point 150°, direction +</p>
+        <div class="form-row">
+          <div class="field-group">
+            <label for="inpClawMin">Claw Min (°)</label>
+            <input type="number" id="inpClawMin" value="5" min="0" max="300" step="1">
+          </div>
+          <div class="field-group">
+            <label for="inpClawMax">Claw Max (°)</label>
+            <input type="number" id="inpClawMax" value="180" min="0" max="300" step="1">
+          </div>
+          <button type="button" id="btnClawLimApply" class="primary" title="Set claw min and max limits (KL)">Apply Claw Limits</button>
+        </div>
+        <div class="form-row">
+          <div class="field-group">
+            <label for="inpWristMin">Wrist Min (°)</label>
+            <input type="number" id="inpWristMin" value="0" min="0" max="300" step="1">
+          </div>
+          <div class="field-group">
+            <label for="inpWristMax">Wrist Max (°)</label>
+            <input type="number" id="inpWristMax" value="300" min="0" max="300" step="1">
+          </div>
+          <button type="button" id="btnWristLimApply" class="primary" title="Set wrist min and max limits (KW)">Apply Wrist Limits</button>
+        </div>
       </div>
 
       <!-- Coordinated Go-To (G) -->
@@ -1156,10 +1261,14 @@
             <label for="inpGoLift">Lift (deg)</label>
             <input type="number" id="inpGoLift" value="0" step="1">
           </div>
+          <div class="field-group">
+            <label for="inpGoRot">Rotation (deg)</label>
+            <input type="number" id="inpGoRot" value="0" step="1">
+          </div>
           <button type="button" id="btnGoJoints" class="primary" style="align-self:flex-end;">Go (G)</button>
         </div>
         <div class="form-row">
-          <button type="button" id="btnGoZeroPose" style="width:100%;">Go to 0°, 0°, 0° Origin</button>
+          <button type="button" id="btnGoZeroPose" style="width:100%;">Go to 0°, 0°, 0°, 0° Origin</button>
         </div>
       </div>
 
@@ -1169,15 +1278,27 @@
         <div class="form-row">
           <div class="field-group">
             <label for="inpGoClaw">Claw Angle (0=Open)</label>
-            <input type="number" id="inpGoClaw" value="0" min="0" max="360" step="5">
+            <input type="number" id="inpGoClaw" value="5" min="0" max="300" step="5">
           </div>
           <button type="button" id="btnGoClaw" class="primary" style="align-self:flex-end;">Claw Go (GC)</button>
         </div>
       </div>
 
+      <!-- Wrist Go-To (GW) -->
+      <div class="sub-section">
+        <p class="sub-title">Wrist Go-To (<code>GW</code>)</p>
+        <div class="form-row">
+          <div class="field-group">
+            <label for="inpGoWrist">Wrist Angle (0..300°)</label>
+            <input type="number" id="inpGoWrist" value="150" min="0" max="300" step="5">
+          </div>
+          <button type="button" id="btnGoWrist" class="primary" style="align-self:flex-end;">Wrist Go (GW)</button>
+        </div>
+      </div>
+
       <!-- Raw Single-Motor Test (M) -->
       <div class="sub-section">
-        <p class="sub-title">Raw Motor Test (Hold sends <code>M &lt;j2&gt; &lt;j3&gt; &lt;j4&gt;</code>)</p>
+        <p class="sub-title">Raw Motor Test (Hold sends <code>M &lt;j2&gt; &lt;j3&gt; &lt;j4&gt; &lt;j5&gt;</code>)</p>
         <div class="form-row">
           <button type="button" class="jog-btn" style="flex:1; min-height:42px;" data-raw-j2="1">Right + (A2)</button>
           <button type="button" class="jog-btn" style="flex:1; min-height:42px;" data-raw-j2="-1">Right − (A2)</button>
@@ -1189,6 +1310,10 @@
         <div class="form-row">
           <button type="button" class="jog-btn" style="flex:1; min-height:42px;" data-raw-j4="1">Top + (A3)</button>
           <button type="button" class="jog-btn" style="flex:1; min-height:42px;" data-raw-j4="-1">Top − (A3)</button>
+        </div>
+        <div class="form-row">
+          <button type="button" class="jog-btn" style="flex:1; min-height:42px;" data-raw-j5="1">Rotation + (A5)</button>
+          <button type="button" class="jog-btn" style="flex:1; min-height:42px;" data-raw-j5="-1">Rotation − (A5)</button>
         </div>
       </div>
     </section>
@@ -1249,6 +1374,10 @@
             <input type="number" id="inpCfgLiftGear" value="1.0" min="0.01" step="0.1">
           </div>
           <div class="field-group">
+            <label for="inpCfgRotGear">Rotation Gear (turns/out)</label>
+            <input type="number" id="inpCfgRotGear" value="1.0" min="0.01" step="0.1">
+          </div>
+          <div class="field-group">
             <label for="inpCfgMax">Max Speed (steps/s)</label>
             <input type="number" id="inpCfgMax" value="1200" min="50" max="10000" step="50">
           </div>
@@ -1274,9 +1403,14 @@
               <input type="checkbox" id="chkInvJ4">
               <span>Invert top j4 (A3)</span>
             </label>
+            <label style="font-size:0.85rem; display:flex; align-items:center; gap:5px; cursor:pointer;">
+              <input type="checkbox" id="chkInvJ5">
+              <span>Invert rotation j5 (A5)</span>
+            </label>
           </div>
           <span style="font-size:0.78rem; color:var(--muted); font-family:monospace;">
-            Claw cmax: <strong id="valCfgCmax">90.0</strong>°
+            Claw limits: <strong id="valCfgCmin">5.0</strong>° .. <strong id="valCfgCmax">180.0</strong>° ·
+            Wrist limits: <strong id="valCfgWmin">0.0</strong>° .. <strong id="valCfgWmax">300.0</strong>°
           </span>
         </div>
       </div>
@@ -1296,39 +1430,45 @@
           <tbody>
             <tr>
               <td><kbd>W</kbd> / <kbd>S</kbd></td>
-              <td>Pitch + / − (hold)</td>
+              <td>Roll − / + (hold)</td>
               <td><kbd>Space</kbd></td>
               <td><strong>STOP</strong> everything (`S`)</td>
             </tr>
             <tr>
               <td><kbd>A</kbd> / <kbd>D</kbd></td>
-              <td>Roll − / + (hold)</td>
+              <td>Pitch + / − (hold)</td>
               <td><kbd>E</kbd></td>
               <td>Toggle Drivers ON/OFF (`E 1`/`0`)</td>
             </tr>
             <tr>
               <td><kbd>←</kbd> / <kbd>→</kbd></td>
-              <td>Claw Close / Open (hold)</td>
+              <td>Claw Open / Close (hold)</td>
               <td><kbd>Z</kbd></td>
-              <td>Zero Pitch, Roll &amp; Lift (opens confirm)</td>
+              <td>Zero Pitch, Roll, Lift &amp; Rotation (opens confirm)</td>
             </tr>
             <tr>
               <td><kbd>R</kbd> / <kbd>F</kbd></td>
               <td>Lift + / − (top motor, hold)</td>
-              <td></td>
-              <td></td>
+              <td><kbd>T</kbd> / <kbd>G</kbd></td>
+              <td>Rotation + / − (hold)</td>
+            </tr>
+            <tr>
+              <td><kbd>Y</kbd> / <kbd>H</kbd></td>
+              <td>Wrist + / − (hold)</td>
+              <td><kbd>O</kbd></td>
+              <td>Open claw (`HC`)</td>
             </tr>
             <tr>
               <td><kbd>↑</kbd> / <kbd>↓</kbd></td>
               <td>Speed +10% / −10% (`SPD`)</td>
-              <td><kbd>H</kbd></td>
-              <td>Open claw (`HC`)</td>
+              <td><kbd>?</kbd></td>
+              <td>Refresh Status &amp; Config (`?`)</td>
             </tr>
             <tr>
               <td><kbd>Shift</kbd></td>
               <td>Precision Jog (25% speed)</td>
-              <td><kbd>?</kbd></td>
-              <td>Refresh Status &amp; Config (`?`)</td>
+              <td></td>
+              <td></td>
             </tr>
           </tbody>
         </table>
@@ -1357,6 +1497,85 @@
     </section>
   </main>
 
+  <!-- HOLO LAB: full-screen 3D arm view, entered from the header (dashboard/holo/*) -->
+  <div id="holo" class="holo hidden" role="dialog" aria-modal="true" aria-label="Holo Lab 3D arm view">
+    <div id="holoStage" class="holo-stage"></div>
+    <div class="holo-scanlines" aria-hidden="true"></div>
+    <div class="holo-vignette" aria-hidden="true"></div>
+
+    <header class="holo-top">
+      <div class="holo-title"><span class="holo-logo">◈</span> ARM-01 <span class="holo-dim">// HOLO LAB</span></div>
+      <div class="holo-top-right">
+        <span id="holoLink" class="holo-chip">OFFLINE · PREVIEW</span>
+        <button type="button" id="holoConnect" class="holo-btn">Connect USB</button>
+        <button type="button" id="holoSim" class="holo-btn">Simulator</button>
+        <button type="button" id="holoDrivers" class="holo-btn">Drivers on</button>
+        <button type="button" id="holoStop" class="holo-btn holo-stop">STOP</button>
+        <button type="button" id="holoExit" class="holo-btn">Exit ✕</button>
+      </div>
+    </header>
+
+    <aside class="holo-panel holo-left">
+      <h3 class="holo-h">Joint Control</h3>
+      <!-- holo.js fills this with one .holo-joint per joint:
+           <div class="holo-joint" data-joint="p">
+             <div class="holo-joint-head">
+               <span class="holo-joint-name">Shoulder pitch <span class="holo-joint-key">A / D</span></span>
+               <span class="holo-joint-val"><input type="number" class="holo-num"><span class="holo-joint-live">now 0.0°</span></span>
+             </div>
+             <input type="range" class="holo-range">
+           </div> -->
+      <div id="holoJoints"></div>
+      <div class="holo-row">
+        <button type="button" id="holoSend" class="holo-btn holo-primary">Execute move</button>
+        <button type="button" id="holoMatch" class="holo-btn">Sync to arm</button>
+        <button type="button" id="holoHome" class="holo-btn">Home</button>
+      </div>
+    </aside>
+
+    <aside class="holo-panel holo-right">
+      <h3 class="holo-h">Target Lock</h3>
+      <div class="holo-xyz">
+        <label class="holo-field"><span>X fwd</span><input type="number" id="holoPtX" class="holo-num" step="5"></label>
+        <label class="holo-field"><span>Y left</span><input type="number" id="holoPtY" class="holo-num" step="5"></label>
+        <label class="holo-field"><span>Z up</span><input type="number" id="holoPtZ" class="holo-num" step="5"></label>
+      </div>
+      <div class="holo-joint">
+        <div class="holo-joint-head">
+          <span class="holo-joint-name">Target plane <span class="holo-joint-key">below 0 = under floor</span></span>
+          <span id="holoHeightVal" class="holo-joint-live">0 mm</span>
+        </div>
+        <input type="range" id="holoHeight" class="holo-range" min="-400" max="700" step="5" value="0">
+      </div>
+      <label class="holo-field"><span>Claw approach</span>
+        <select id="holoApproach" class="holo-select">
+          <option value="auto">Auto · prefer down</option>
+          <option value="-90">Straight down</option>
+          <option value="-45">45° down</option>
+          <option value="0">Level</option>
+        </select>
+      </label>
+      <div class="holo-row">
+        <button type="button" id="holoGoPoint" class="holo-btn holo-primary">Engage</button>
+      </div>
+      <label class="holo-check"><input type="checkbox" id="holoClickPick" checked> Click view to target</label>
+      <label class="holo-check"><input type="checkbox" id="holoAutoSend" checked> Auto-execute on release / click</label>
+      <details class="holo-details">
+        <summary>Calibration</summary>
+        <p class="holo-note">Lengths in mm and joint directions (±1). Measure the real arm; saved in this browser.</p>
+        <div id="holoDims" class="holo-dims"></div>
+        <button type="button" id="holoDimsReset" class="holo-btn">Reset</button>
+      </details>
+    </aside>
+
+    <footer class="holo-bottom">
+      <div class="holo-readout"><span class="holo-dim">GRIP</span> <span id="holoTip">X 0 · Y 0 · Z 0 mm</span></div>
+      <div id="holoStatus" class="holo-status" role="status"></div>
+      <div class="holo-hint">DRAG ORBIT · SCROLL ZOOM · CLICK TARGET · SHIFT+DRAG HEIGHT · ESC EXIT</div>
+    </footer>
+    <div id="holoLoadError" class="holo-error hidden">Holo Lab needs internet once to load three.js (cdn.jsdelivr.net).</div>
+  </div>
+
   <script>
     (function () {
       'use strict';
@@ -1376,11 +1595,15 @@
           this.maxSteps = 1200;
           this.accel = 1500;
           this.lim = null; // [pmin, pmax, rmin, rmax] in deg or null
-          this.inv = [0, 0, 0]; // [j2_inv, j3_inv, j4_inv]
+          this.inv = [0, 0, 0, 0]; // [j2_inv, j3_inv, j4_inv, j5_inv]
           this.lgear = 1.0; // top motor (lift) gear ratio
-          this.cmax = 90.0; // claw close limit deg (default 90)
+          this.rgear = 1.0; // rotation motor gear ratio
+          this.cmin = 5.0; // claw open (min) limit deg (default 5)
+          this.cmax = 180.0; // claw close limit deg (default 180)
           this.copen = 150.0; // servo open point in servo degrees (default 150)
           this.cdir = 1; // servo direction +1 or -1 (default +1)
+          this.wmin = 0.0; // wrist min limit deg (default 0)
+          this.wmax = 300.0; // wrist max limit deg (default 300)
           this.shunt = 0; // ground-wire shunt resistance in mOhm (0 = off)
           this.lastSa = 120;
           this.lastSap = 160;
@@ -1389,17 +1612,21 @@
           this.j2 = 0; // float internal steps, rounded on output
           this.j3 = 0;
           this.j4 = 0; // top motor (lift)
+          this.j5 = 0; // rotation motor
           this.cDeg = 0.0; // claw angle in degrees (0 = open, up to cmax)
+          this.wDeg = 150.0; // wrist servo angle in degrees (0..300, default 150)
           this.v2 = 0; // current velocity steps/s
           this.v3 = 0;
           this.v4 = 0;
+          this.v5 = 0;
           this.vc = 0; // current claw velocity deg/s
+          this.vw = 0; // current wrist velocity deg/s
 
           this.en = 1;
           this.tr = 1;
           this.spd = 50;
           this.wd = 0;
-          this.limPins = '00000'; // D22..D30
+          this.limPins = '-0000'; // D22 (wrist servo), D24..D30
           this.sw = -1;
           this.enc = 0;
           this.cu = 0;
@@ -1410,15 +1637,21 @@
           this.cmdRollPct = 0;
           this.cmdClawPct = 0;
           this.cmdLiftPct = 0;
+          this.cmdRotPct = 0;
+          this.cmdWristPct = 0;
           this.cmdM2Pct = 0;
           this.cmdM3Pct = 0;
           this.cmdM4Pct = 0;
+          this.cmdM5Pct = 0;
 
           this.targetJ2 = 0;
           this.targetJ3 = 0;
           this.targetJ4 = 0;
+          this.targetJ5 = 0;
           this.clawMode = 'idle'; // 'idle' | 'jog' | 'goto'
           this.targetCDeg = 0.0;
+          this.wristMode = 'idle'; // 'idle' | 'jog' | 'goto'
+          this.targetWDeg = 150.0;
 
           this.lastWatchdogFeedMs = Date.now();
           this.lastStepMs = Date.now();
@@ -1451,6 +1684,14 @@
           return this.j4 / this.liftStepsPerDeg();
         }
 
+        rotStepsPerDeg() {
+          return (this.STEPS_PER_REV * this.rgear) / 360.0;
+        }
+
+        getRotDeg() {
+          return this.j5 / this.rotStepsPerDeg();
+        }
+
         getClawDeg() {
           return Math.max(0, Math.min(this.cmax, this.cDeg));
         }
@@ -1463,6 +1704,14 @@
           const maxByServo = this.cdir > 0 ? (300 - this.copen) : this.copen;
           const upper = Math.max(0, Math.min(this.cmax, maxByServo));
           return Math.max(0, Math.min(upper, c));
+        }
+
+        getWristDeg() {
+          return Math.max(this.wmin, Math.min(this.wmax, this.wDeg));
+        }
+
+        clampWristDeg(w) {
+          return Math.max(this.wmin, Math.min(this.wmax, w));
         }
 
         emit(obj) {
@@ -1508,17 +1757,22 @@
             acc: Math.round(this.accel),
             lim: this.lim ? this.lim.map(v => Number(v.toFixed(1))) : null,
             lgear: Number(this.lgear.toFixed(3)),
-            inv: [this.inv[0] ? 1 : 0, this.inv[1] ? 1 : 0, this.inv[2] ? 1 : 0],
+            inv: [this.inv[0] ? 1 : 0, this.inv[1] ? 1 : 0, this.inv[2] ? 1 : 0, this.inv[3] ? 1 : 0],
+            cmin: Number(this.cmin.toFixed(1)),
             cmax: Number(this.cmax.toFixed(1)),
             copen: Number(this.copen.toFixed(1)),
             cdir: this.cdir < 0 ? -1 : 1,
-            shunt: Math.round(this.shunt)
+            shunt: Math.round(this.shunt),
+            rgear: Number(this.rgear.toFixed(3)),
+            wmin: Number(this.wmin.toFixed(1)),
+            wmax: Number(this.wmax.toFixed(1))
           });
         }
 
         isMoving() {
-          return Math.abs(this.v2) > 0.5 || Math.abs(this.v3) > 0.5 || Math.abs(this.v4) > 0.5 || Math.abs(this.vc) > 0.1 ||
-                 this.mode === 'goto_g' || this.clawMode === 'goto';
+          return Math.abs(this.v2) > 0.5 || Math.abs(this.v3) > 0.5 || Math.abs(this.v4) > 0.5 ||
+                 Math.abs(this.v5) > 0.5 || Math.abs(this.vc) > 0.1 || Math.abs(this.vw) > 0.1 ||
+                 this.mode === 'goto_g' || this.clawMode === 'goto' || this.wristMode === 'goto';
         }
 
         emitSt() {
@@ -1539,7 +1793,10 @@
             lim: this.limPins,
             sw: -1,
             enc: 0,
-            cu: 0
+            cu: 0,
+            j5: Math.round(this.j5),
+            o: Number(this.getRotDeg().toFixed(1)),
+            w: Number(this.getWristDeg().toFixed(1))
           });
         }
 
@@ -1547,8 +1804,8 @@
           const moving = this.isMoving();
           const v = Number((12.05 - (moving ? 0.15 : 0) + Math.random() * 0.08).toFixed(2));
           const activeMotors = this.mode === 'jog_m'
-            ? Number(this.cmdM2Pct !== 0) + Number(this.cmdM3Pct !== 0) + Number(this.cmdM4Pct !== 0)
-            : Number(Math.abs(this.v2) > 1) + Number(Math.abs(this.v3) > 1) + Number(Math.abs(this.v4) > 1);
+            ? Number(this.cmdM2Pct !== 0) + Number(this.cmdM3Pct !== 0) + Number(this.cmdM4Pct !== 0) + Number(this.cmdM5Pct !== 0)
+            : Number(Math.abs(this.v2) > 1) + Number(Math.abs(this.v3) > 1) + Number(Math.abs(this.v4) > 1) + Number(Math.abs(this.v5) > 1);
           const noise = () => Math.round(Math.random() * 8) - 4;
           const ma = (this.en ? 600 + 350 * activeMotors : 40) + noise();
           const clawActive = Boolean(this.vc || Date.now() < this.servoLoadUntil);
@@ -1587,21 +1844,27 @@
           this.lastStepMs = now;
 
           // Check 400ms watchdog while jogging
-          const isJogging = (this.mode === 'jog_v' && (this.cmdPitchPct !== 0 || this.cmdRollPct !== 0 || this.cmdLiftPct !== 0)) ||
-                            (this.mode === 'jog_m' && (this.cmdM2Pct !== 0 || this.cmdM3Pct !== 0 || this.cmdM4Pct !== 0)) ||
-                            (this.clawMode === 'jog' && this.cmdClawPct !== 0);
+          const isJogging = (this.mode === 'jog_v' && (this.cmdPitchPct !== 0 || this.cmdRollPct !== 0 || this.cmdLiftPct !== 0 || this.cmdRotPct !== 0)) ||
+                            (this.mode === 'jog_m' && (this.cmdM2Pct !== 0 || this.cmdM3Pct !== 0 || this.cmdM4Pct !== 0 || this.cmdM5Pct !== 0)) ||
+                            (this.clawMode === 'jog' && this.cmdClawPct !== 0) ||
+                            (this.wristMode === 'jog' && this.cmdWristPct !== 0);
           if (isJogging && (now - this.lastWatchdogFeedMs > 400)) {
             this.wd = 1;
             this.cmdPitchPct = 0;
             this.cmdRollPct = 0;
             this.cmdClawPct = 0;
             this.cmdLiftPct = 0;
+            this.cmdRotPct = 0;
+            this.cmdWristPct = 0;
             this.cmdM2Pct = 0;
             this.cmdM3Pct = 0;
             this.cmdM4Pct = 0;
+            this.cmdM5Pct = 0;
             this.mode = 'idle';
             this.clawMode = 'idle';
+            this.wristMode = 'idle';
             this.vc = 0;
+            this.vw = 0;
             this.emit({ t: 'msg', s: 'Watchdog tripped (400ms timeout) — decelerating to stop' });
           }
 
@@ -1612,7 +1875,7 @@
               this.clawMode = 'idle';
             } else {
               const rate = this.CLAW_DEG_PER_SEC * (Math.abs(this.cmdClawPct) / 100.0);
-              const target = this.cmdClawPct > 0 ? this.clampClawDeg(this.cmax) : 0;
+              const target = this.cmdClawPct > 0 ? this.clampClawDeg(this.cmax) : Math.min(this.cDeg, this.cmin);
               const rem = target - this.cDeg;
               const step = rate * dt;
               if (Math.abs(rem) <= step) {
@@ -1639,10 +1902,45 @@
             this.vc = 0;
           }
 
+          // Wrist servo motion (120 deg/s * |v|/100 when jogging, 120 deg/s for GW)
+          if (this.wristMode === 'jog') {
+            if (this.cmdWristPct === 0) {
+              this.vw = 0;
+              this.wristMode = 'idle';
+            } else {
+              const rate = this.CLAW_DEG_PER_SEC * (Math.abs(this.cmdWristPct) / 100.0);
+              const target = this.cmdWristPct > 0 ? this.wmax : this.wmin;
+              const rem = target - this.wDeg;
+              const step = rate * dt;
+              if (Math.abs(rem) <= step) {
+                this.wDeg = target;
+                this.vw = 0;
+              } else {
+                this.vw = Math.sign(rem) * rate;
+                this.wDeg = this.clampWristDeg(this.wDeg + this.vw * dt);
+              }
+            }
+          } else if (this.wristMode === 'goto') {
+            const target = this.clampWristDeg(this.targetWDeg);
+            const remW = target - this.wDeg;
+            const stepW = this.CLAW_DEG_PER_SEC * dt;
+            if (Math.abs(remW) <= stepW) {
+              this.wDeg = target;
+              this.vw = 0;
+              this.wristMode = 'idle';
+            } else {
+              this.vw = Math.sign(remW) * this.CLAW_DEG_PER_SEC;
+              this.wDeg = this.clampWristDeg(this.wDeg + this.vw * dt);
+            }
+          } else {
+            this.vw = 0;
+          }
+
           if (!this.en) {
             this.v2 = 0;
             this.v3 = 0;
             this.v4 = 0;
+            this.v5 = 0;
             this.mode = 'idle';
             return;
           }
@@ -1651,16 +1949,18 @@
           let desV2 = 0;
           let desV3 = 0;
           let desV4 = 0;
+          let desV5 = 0;
           let rampAcc = this.accel;
 
           if (this.mode === 'stopping') {
             desV2 = 0;
             desV3 = 0;
             rampAcc = this.accel * 3.0; // S command uses 3x accel
-            if (Math.abs(this.v2) < 1 && Math.abs(this.v3) < 1 && Math.abs(this.v4) < 1) {
+            if (Math.abs(this.v2) < 1 && Math.abs(this.v3) < 1 && Math.abs(this.v4) < 1 && Math.abs(this.v5) < 1) {
               this.v2 = 0;
               this.v3 = 0;
               this.v4 = 0;
+              this.v5 = 0;
               this.mode = 'idle';
             }
           } else if (this.mode === 'jog_v') {
@@ -1686,48 +1986,65 @@
             desV2 = ((pScaled + rScaled) / 100.0) * effectiveMax;
             desV3 = ((pScaled - rScaled) / 100.0) * effectiveMax;
             desV4 = (this.cmdLiftPct / 100.0) * effectiveMax;
+            desV5 = (this.cmdRotPct / 100.0) * effectiveMax;
           } else if (this.mode === 'jog_m') {
             const s2 = this.inv[0] ? -1 : 1;
             const s3 = this.inv[1] ? -1 : 1;
             const s4 = this.inv[2] ? -1 : 1;
+            const s5 = this.inv[3] ? -1 : 1;
             desV2 = (this.cmdM2Pct / 100.0) * effectiveMax * s2;
             desV3 = (this.cmdM3Pct / 100.0) * effectiveMax * s3;
             desV4 = (this.cmdM4Pct / 100.0) * effectiveMax * s4;
+            desV5 = (this.cmdM5Pct / 100.0) * effectiveMax * s5;
           } else if (this.mode === 'goto_g') {
             const rem2 = this.targetJ2 - this.j2;
             const rem3 = this.targetJ3 - this.j3;
             const rem4 = this.targetJ4 - this.j4;
-            const maxRem = Math.max(Math.abs(rem2), Math.abs(rem3), Math.abs(rem4));
-            if (maxRem < 1.0 && Math.abs(this.v2) < 5 && Math.abs(this.v3) < 5 && Math.abs(this.v4) < 5) {
+            const rem5 = this.targetJ5 - this.j5;
+            const maxRem = Math.max(Math.abs(rem2), Math.abs(rem3), Math.abs(rem4), Math.abs(rem5));
+            // Done once within one tick of travel: a fixed speed threshold can hunt around the target forever
+            const tickTravel = Math.max(Math.abs(this.v2), Math.abs(this.v3), Math.abs(this.v4), Math.abs(this.v5), rampAcc * dt) * dt;
+            if (maxRem <= Math.max(1.0, tickTravel)) {
               this.j2 = this.targetJ2;
               this.j3 = this.targetJ3;
               this.j4 = this.targetJ4;
+              this.j5 = this.targetJ5;
               this.v2 = 0;
               this.v3 = 0;
               this.v4 = 0;
+              this.v5 = 0;
               this.mode = 'idle';
             } else {
               // Coordinated arrival: scale speeds by ratio of remaining distance
               const ratio2 = maxRem > 0 ? Math.abs(rem2) / maxRem : 0;
               const ratio3 = maxRem > 0 ? Math.abs(rem3) / maxRem : 0;
               const ratio4 = maxRem > 0 ? Math.abs(rem4) / maxRem : 0;
+              const ratio5 = maxRem > 0 ? Math.abs(rem5) / maxRem : 0;
               const stopSpeed2 = Math.sqrt(2 * this.accel * ratio2 * Math.abs(rem2));
               const stopSpeed3 = Math.sqrt(2 * this.accel * ratio3 * Math.abs(rem3));
               const stopSpeed4 = Math.sqrt(2 * this.accel * ratio4 * Math.abs(rem4));
+              const stopSpeed5 = Math.sqrt(2 * this.accel * ratio5 * Math.abs(rem5));
               const spd2 = Math.min(effectiveMax * ratio2, stopSpeed2);
               const spd3 = Math.min(effectiveMax * ratio3, stopSpeed3);
               const spd4 = Math.min(effectiveMax * ratio4, stopSpeed4);
+              const spd5 = Math.min(effectiveMax * ratio5, stopSpeed5);
               desV2 = Math.sign(rem2) * spd2;
               desV3 = Math.sign(rem3) * spd3;
               desV4 = Math.sign(rem4) * spd4;
+              desV5 = Math.sign(rem5) * spd5;
             }
           }
 
-          // The top motor ramps on its own (it is not part of the differential)
+          // Lift and rotation ramp independently of the differential
           const dv4 = desV4 - this.v4;
           const allowedDv4 = rampAcc * dt;
           this.v4 = Math.abs(dv4) <= allowedDv4 ? desV4 : this.v4 + Math.sign(dv4) * allowedDv4;
           this.j4 += this.v4 * dt;
+
+          const dv5 = desV5 - this.v5;
+          const allowedDv5 = rampAcc * dt;
+          this.v5 = Math.abs(dv5) <= allowedDv5 ? desV5 : this.v5 + Math.sign(dv5) * allowedDv5;
+          this.j5 += this.v5 * dt;
 
           // Coordinated ramp for v2 and v3
           const dv2 = desV2 - this.v2;
@@ -1782,7 +2099,9 @@
               const r = parseInt(tokens[2], 10);
               const c = parseInt(tokens[3], 10);
               const l = tokens.length > 4 ? parseInt(tokens[4], 10) : 0; // optional lift
-              if (Number.isNaN(p) || Number.isNaN(r) || Number.isNaN(c) || Number.isNaN(l)) {
+              const o = tokens.length > 5 ? parseInt(tokens[5], 10) : 0; // optional rotation
+              const w = tokens.length > 6 ? parseInt(tokens[6], 10) : 0; // optional wrist
+              if (Number.isNaN(p) || Number.isNaN(r) || Number.isNaN(c) || Number.isNaN(l) || Number.isNaN(o) || Number.isNaN(w)) {
                 this.emit({ t: 'err', s: 'V args must be integers -100..100' });
                 return;
               }
@@ -1792,12 +2111,20 @@
               this.cmdRollPct = Math.max(-100, Math.min(100, r));
               this.cmdClawPct = Math.max(-100, Math.min(100, c));
               this.cmdLiftPct = Math.max(-100, Math.min(100, l));
+              this.cmdRotPct = Math.max(-100, Math.min(100, o));
+              this.cmdWristPct = Math.max(-100, Math.min(100, w));
               this.mode = 'jog_v';
               if (this.cmdClawPct !== 0) {
                 this.clawMode = 'jog';
               } else {
                 this.clawMode = 'idle';
                 this.vc = 0;
+              }
+              if (this.cmdWristPct !== 0) {
+                this.wristMode = 'jog';
+              } else {
+                this.wristMode = 'idle';
+                this.vw = 0;
               }
               break;
             }
@@ -1809,7 +2136,8 @@
               const m2 = parseInt(tokens[1], 10);
               const m3 = parseInt(tokens[2], 10);
               const m4 = tokens.length > 3 ? parseInt(tokens[3], 10) : 0; // optional top motor
-              if (Number.isNaN(m2) || Number.isNaN(m3) || Number.isNaN(m4)) {
+              const m5 = tokens.length > 4 ? parseInt(tokens[4], 10) : 0; // optional rotation motor
+              if (Number.isNaN(m2) || Number.isNaN(m3) || Number.isNaN(m4) || Number.isNaN(m5)) {
                 this.emit({ t: 'err', s: 'M args must be integers -100..100' });
                 return;
               }
@@ -1818,6 +2146,7 @@
               this.cmdM2Pct = Math.max(-100, Math.min(100, m2));
               this.cmdM3Pct = Math.max(-100, Math.min(100, m3));
               this.cmdM4Pct = Math.max(-100, Math.min(100, m4));
+              this.cmdM5Pct = Math.max(-100, Math.min(100, m5));
               this.mode = 'jog_m';
               break;
             }
@@ -1831,12 +2160,17 @@
               this.cmdRollPct = 0;
               this.cmdClawPct = 0;
               this.cmdLiftPct = 0;
+              this.cmdRotPct = 0;
+              this.cmdWristPct = 0;
               this.cmdM2Pct = 0;
               this.cmdM3Pct = 0;
               this.cmdM4Pct = 0;
+              this.cmdM5Pct = 0;
               this.mode = 'stopping';
               this.clawMode = 'idle';
+              this.wristMode = 'idle';
               this.vc = 0;
+              this.vw = 0;
               this.emit({ t: 'msg', s: 'Emergency stop (S)' });
               break;
             }
@@ -1857,8 +2191,10 @@
               const targetR = parseFloat(tokens[2]);
               const hasLift = tokens.length > 3;
               const targetL = hasLift ? parseFloat(tokens[3]) : 0;
-              if (Number.isNaN(targetP) || Number.isNaN(targetR) || Number.isNaN(targetL)) {
-                this.emit({ t: 'err', s: 'Invalid pitch/roll/lift angles for G' });
+              const hasRot = tokens.length > 4;
+              const targetO = hasRot ? parseFloat(tokens[4]) : 0;
+              if (Number.isNaN(targetP) || Number.isNaN(targetR) || Number.isNaN(targetL) || !Number.isFinite(targetO)) {
+                this.emit({ t: 'err', s: 'Invalid pitch/roll/lift/rotation angles for G' });
                 return;
               }
               if (this.lim) {
@@ -1874,10 +2210,13 @@
               this.targetJ2 = Math.round(pSteps + rSteps);
               this.targetJ3 = Math.round(pSteps - rSteps);
               this.targetJ4 = hasLift ? Math.round(targetL * this.liftStepsPerDeg()) : Math.round(this.j4);
+              this.targetJ5 = hasRot ? Math.round(targetO * this.rotStepsPerDeg()) : Math.round(this.j5);
               this.cmdLiftPct = 0;
+              this.cmdRotPct = 0;
               this.mode = 'goto_g';
               this.emit({ t: 'msg', s: `Going to Pitch ${targetP.toFixed(1)}°, Roll ${targetR.toFixed(1)}°` +
-                (hasLift ? `, Lift ${targetL.toFixed(1)}°` : '') });
+                (hasLift ? `, Lift ${targetL.toFixed(1)}°` : '') +
+                (hasRot ? `, Rotation ${targetO.toFixed(1)}°` : '') });
               break;
             }
             case 'GC': {
@@ -1886,8 +2225,8 @@
                 return;
               }
               const targetC = parseFloat(tokens[1]);
-              if (Number.isNaN(targetC) || targetC < 0 || targetC > this.cmax) {
-                this.emit({ t: 'err', s: `Claw angle must be between 0 and ${this.cmax.toFixed(1)} deg` });
+              if (Number.isNaN(targetC) || targetC < this.cmin || targetC > this.cmax) {
+                this.emit({ t: 'err', s: `Claw angle must be between ${this.cmin.toFixed(1)} and ${this.cmax.toFixed(1)} deg` });
                 return;
               }
               this.targetCDeg = this.clampClawDeg(targetC);
@@ -1897,16 +2236,33 @@
               this.emit({ t: 'msg', s: `Claw moving to ${this.targetCDeg.toFixed(1)}°` });
               break;
             }
+            case 'GW': {
+              if (tokens.length < 2) {
+                this.emit({ t: 'err', s: 'GW requires 1 arg: GW <wrist_deg>' });
+                return;
+              }
+              const targetW = parseFloat(tokens[1]);
+              if (Number.isNaN(targetW) || targetW < this.wmin || targetW > this.wmax) {
+                this.emit({ t: 'err', s: `Wrist angle must be between ${this.wmin.toFixed(1)} and ${this.wmax.toFixed(1)} deg` });
+                return;
+              }
+              this.targetWDeg = this.clampWristDeg(targetW);
+              this.wristMode = 'goto';
+              this.emit({ t: 'msg', s: `Wrist moving to ${this.targetWDeg.toFixed(1)}°` });
+              break;
+            }
             case 'Z': {
               this.j2 = 0;
               this.j3 = 0;
               this.j4 = 0;
+              this.j5 = 0;
               this.v2 = 0;
               this.v3 = 0;
               this.v4 = 0;
+              this.v5 = 0;
               this.mode = 'idle';
               this.tr = 1;
-              this.emit({ t: 'msg', s: 'Arm zeroed (pitch, roll, lift = 0.0°), position trusted = true' });
+              this.emit({ t: 'msg', s: 'Arm zeroed (pitch, roll, lift, rotation = 0.0°), position trusted = true' });
               this.emitSt();
               break;
             }
@@ -1923,15 +2279,58 @@
               break;
             }
             case 'HC': {
-              this.targetCDeg = 0;
+              this.targetCDeg = this.clampClawDeg(this.cmin);
               this.clawMode = 'goto';
-              this.emit({ t: 'msg', s: 'Opening claw to 0.0°' });
+              this.emit({ t: 'msg', s: `Opening claw to ${this.cmin.toFixed(1)}°` });
               break;
             }
             case 'KC': {
               const curC = this.getClawDeg();
+              if (curC <= this.cmin) {
+                this.emit({ t: 'err', s: 'Claw close limit must be above the min limit' });
+                return;
+              }
               this.cmax = Number(curC.toFixed(1));
               this.emit({ t: 'msg', s: `Claw close limit set to ${this.cmax}°` });
+              this.emitCfg();
+              this.emitSt();
+              break;
+            }
+            case 'KL': {
+              const lo = parseFloat(tokens[1]);
+              const hi = parseFloat(tokens[2]);
+              if (tokens.length < 3 || Number.isNaN(lo) || Number.isNaN(hi) || lo < 0 || hi > 300 || lo >= hi) {
+                this.emit({ t: 'err', s: 'Claw limits must be 0 <= min < max <= 300' });
+                return;
+              }
+              this.cmin = lo;
+              this.cmax = hi;
+              if (this.cDeg > hi || this.targetCDeg > hi) {
+                this.targetCDeg = this.clampClawDeg(hi);
+                this.clawMode = 'goto';
+              }
+              this.emit({ t: 'msg', s: 'Claw limits set' });
+              this.emitCfg();
+              this.emitSt();
+              break;
+            }
+            case 'KW': {
+              const lo = parseFloat(tokens[1]);
+              const hi = parseFloat(tokens[2]);
+              if (tokens.length < 3 || Number.isNaN(lo) || Number.isNaN(hi) || lo < 0 || hi > 300 || lo >= hi) {
+                this.emit({ t: 'err', s: 'Wrist limits must be 0 <= min < max <= 300' });
+                return;
+              }
+              this.wmin = lo;
+              this.wmax = hi;
+              if (this.wDeg < lo || this.targetWDeg < lo) {
+                this.targetWDeg = this.clampWristDeg(lo);
+                this.wristMode = 'goto';
+              } else if (this.wDeg > hi || this.targetWDeg > hi) {
+                this.targetWDeg = this.clampWristDeg(hi);
+                this.wristMode = 'goto';
+              }
+              this.emit({ t: 'msg', s: 'Wrist limits set' });
               this.emitCfg();
               this.emitSt();
               break;
@@ -1956,9 +2355,12 @@
                 this.v2 = 0;
                 this.v3 = 0;
                 this.v4 = 0;
+                this.v5 = 0;
                 this.vc = 0;
+                this.vw = 0;
                 this.mode = 'idle';
                 this.clawMode = 'idle';
+                this.wristMode = 'idle';
                 this.emit({ t: 'msg', s: 'Drivers disabled (D43 HIGH) — position untrusted' });
               } else {
                 this.emit({ t: 'msg', s: 'Drivers enabled (D43 LOW)' });
@@ -1985,8 +2387,9 @@
               const maxS = parseInt(tokens[2], 10);
               const acc = parseInt(tokens[3], 10);
               const lgear = tokens.length > 4 ? parseFloat(tokens[4]) : this.lgear;
+              const rgear = tokens.length > 5 ? parseFloat(tokens[5]) : this.rgear;
               if (Number.isNaN(gear) || gear <= 0 || Number.isNaN(maxS) || maxS <= 0 || Number.isNaN(acc) || acc <= 0 ||
-                  Number.isNaN(lgear) || lgear <= 0) {
+                  Number.isNaN(lgear) || lgear <= 0 || !Number.isFinite(rgear) || rgear <= 0) {
                 this.emit({ t: 'err', s: 'Invalid CFG values' });
                 return;
               }
@@ -1994,7 +2397,8 @@
               this.maxSteps = maxS;
               this.accel = acc;
               this.lgear = lgear;
-              this.emit({ t: 'msg', s: `Saved CFG: gear=${gear}, max=${maxS}, acc=${acc}, lift gear=${lgear}` });
+              this.rgear = rgear;
+              this.emit({ t: 'msg', s: `Saved CFG: gear=${gear}, max=${maxS}, acc=${acc}, lift gear=${lgear}, rotation gear=${rgear}` });
               this.emitCfg();
               break;
             }
@@ -2051,7 +2455,8 @@
                 return;
               }
               this.inv = [tokens[1] === '1' ? 1 : 0, tokens[2] === '1' ? 1 : 0,
-                tokens.length > 3 ? (tokens[3] === '1' ? 1 : 0) : this.inv[2]];
+                tokens.length > 3 ? (tokens[3] === '1' ? 1 : 0) : this.inv[2],
+                tokens.length > 4 ? (tokens[4] === '1' ? 1 : 0) : this.inv[3]];
               this.emit({ t: 'msg', s: `Motor invert set to [${this.inv.join(', ')}]` });
               this.emitCfg();
               break;
@@ -2244,8 +2649,8 @@
           this.steps = [
             ['Baseline', 'E 0', 2500, 1500],
             ['Holding', 'E 1', 2500, 1500],
-            ['J2', 'M 25 0', 1200, 0], ['J2', 'M -25 0', 1200, 0],
-            ['J3', 'M 0 25', 1200, 0], ['J3', 'M 0 -25', 1200, 0],
+            ['J2', 'M 25 0 0 0', 1200, 0], ['J2', 'M -25 0 0 0', 1200, 0],
+            ['J3', 'M 0 25 0 0', 1200, 0], ['J3', 'M 0 -25 0 0', 1200, 0],
             ['Claw', `GC ${Math.min(cmax, claw + 20)}`, 1200, 200],
             ['Claw', `GC ${claw}`, 1200, 200]
           ];
@@ -2269,7 +2674,7 @@
           let step = this.steps[this.index];
           if (!step || now - this.started >= step[2]) {
             if (step?.[1].startsWith('M ') && this.steps[this.index + 1]?.[0] !== step[0]) {
-              this.send('M 0 0');
+              this.send('M 0 0 0 0');
             }
             step = this.steps[++this.index];
             if (!step) return true;
@@ -2324,13 +2729,14 @@
 
         // Telemetry state from st / cfg
         st: {
-          j2: 0, j3: 0, j4: 0, p: 0.0, r: 0.0, l: 0.0, c: 0.0,
+          j2: 0, j3: 0, j4: 0, j5: 0, p: 0.0, r: 0.0, l: 0.0, o: 0.0, c: 0.0, w: 150.0,
           mv: 0, en: 0, tr: 0, spd: 50, wd: 0,
           lim: '-----', sw: -1, enc: 0, cu: 0
         },
         cfg: {
-          ver: 1, gear: 1.0, lgear: 1.0, max: 1200, acc: 1500,
-          lim: null, inv: [0, 0, 0], cmax: 90.0, copen: 150, cdir: 1, shunt: 0
+          ver: 1, gear: 1.0, lgear: 1.0, rgear: 1.0, max: 1200, acc: 1500,
+          lim: null, inv: [0, 0, 0, 0], cmin: 5.0, cmax: 180.0, copen: 150, cdir: 1,
+          wmin: 0, wmax: 300, shunt: 0
         },
         scalCalibrated: false,
         pendingScal: false,
@@ -2341,8 +2747,8 @@
         // Held keys & active pointer holds
         heldKeys: new Set(),
         shiftHeld: false,
-        pointerJog: { pitch: 0, roll: 0, claw: 0, lift: 0 },
-        pointerRaw: { j2: 0, j3: 0, j4: 0 },
+        pointerJog: { pitch: 0, roll: 0, claw: 0, lift: 0, rot: 0, wrist: 0 },
+        pointerRaw: { j2: 0, j3: 0, j4: 0, j5: 0 },
         wasJoggingV: false,
         wasJoggingM: false
       };
@@ -2367,9 +2773,11 @@
         valPitch: document.getElementById('valPitch'),
         valRoll: document.getElementById('valRoll'),
         valClaw: document.getElementById('valClaw'),
+        valWrist: document.getElementById('valWrist'),
         pitchLimLabel: document.getElementById('pitchLimLabel'),
         rollLimLabel: document.getElementById('rollLimLabel'),
         clawLimLabel: document.getElementById('clawLimLabel'),
+        wristLimLabel: document.getElementById('wristLimLabel'),
 
         svgPitchLimRange: document.getElementById('svgPitchLimRange'),
         svgPitchMinTick: document.getElementById('svgPitchMinTick'),
@@ -2383,13 +2791,18 @@
 
         svgClawFill: document.getElementById('svgClawFill'),
         svgClawNeedle: document.getElementById('svgClawNeedle'),
+        svgWristFill: document.getElementById('svgWristFill'),
+        svgWristNeedle: document.getElementById('svgWristNeedle'),
 
         valLift: document.getElementById('valLift'),
         svgLiftNeedle: document.getElementById('svgLiftNeedle'),
+        valRot: document.getElementById('valRot'),
+        svgRotNeedle: document.getElementById('svgRotNeedle'),
 
         valJ2: document.getElementById('valJ2'),
         valJ3: document.getElementById('valJ3'),
         valJ4: document.getElementById('valJ4'),
+        valJ5: document.getElementById('valJ5'),
         valDrivers: document.getElementById('valDrivers'),
         valTrusted: document.getElementById('valTrusted'),
         valSpd: document.getElementById('valSpd'),
@@ -2435,14 +2848,26 @@
         btnClawSetMax: document.getElementById('btnClawSetMax'),
         btnClawFlipDir: document.getElementById('btnClawFlipDir'),
         clawServoInfo: document.getElementById('clawServoInfo'),
+        inpClawMin: document.getElementById('inpClawMin'),
+        inpClawMax: document.getElementById('inpClawMax'),
+        btnClawLimApply: document.getElementById('btnClawLimApply'),
+        valCfgCmin: document.getElementById('valCfgCmin'),
+        inpWristMin: document.getElementById('inpWristMin'),
+        inpWristMax: document.getElementById('inpWristMax'),
+        btnWristLimApply: document.getElementById('btnWristLimApply'),
+        valCfgWmin: document.getElementById('valCfgWmin'),
+        valCfgWmax: document.getElementById('valCfgWmax'),
 
         inpGoPitch: document.getElementById('inpGoPitch'),
         inpGoRoll: document.getElementById('inpGoRoll'),
         inpGoLift: document.getElementById('inpGoLift'),
+        inpGoRot: document.getElementById('inpGoRot'),
         btnGoJoints: document.getElementById('btnGoJoints'),
         btnGoZeroPose: document.getElementById('btnGoZeroPose'),
         inpGoClaw: document.getElementById('inpGoClaw'),
         btnGoClaw: document.getElementById('btnGoClaw'),
+        inpGoWrist: document.getElementById('inpGoWrist'),
+        btnGoWrist: document.getElementById('btnGoWrist'),
 
         limActiveStatus: document.getElementById('limActiveStatus'),
         inpLimPMin: document.getElementById('inpLimPMin'),
@@ -2454,12 +2879,14 @@
 
         inpCfgGear: document.getElementById('inpCfgGear'),
         inpCfgLiftGear: document.getElementById('inpCfgLiftGear'),
+        inpCfgRotGear: document.getElementById('inpCfgRotGear'),
         inpCfgMax: document.getElementById('inpCfgMax'),
         inpCfgAcc: document.getElementById('inpCfgAcc'),
         btnCfgSave: document.getElementById('btnCfgSave'),
         chkInvJ2: document.getElementById('chkInvJ2'),
         chkInvJ3: document.getElementById('chkInvJ3'),
         chkInvJ4: document.getElementById('chkInvJ4'),
+        chkInvJ5: document.getElementById('chkInvJ5'),
         valCfgCmax: document.getElementById('valCfgCmax'),
 
         chkLogTx: document.getElementById('chkLogTx'),
@@ -2548,11 +2975,14 @@
           case 'st': {
             state.lastStTimeMs = Date.now();
             Object.assign(state.st, obj);
+            state.st.j5 = obj.j5;
+            state.st.o = obj.o;
             updateTelemetryUI();
             break;
           }
           case 'cfg': {
             Object.assign(state.cfg, obj);
+            state.cfg.rgear = obj.rgear ?? 1.0;
             updateConfigUI();
             updateTelemetryUI();
             break;
@@ -2580,7 +3010,16 @@
             break;
           }
         }
+        bridgeListeners.forEach(fn => fn(obj));
       }
+
+      // Small API for the Holo Lab 3D view (holo/holo.js): read state, send commands, hear every parsed line
+      const bridgeListeners = [];
+      window.ArmDashboardBridge = {
+        getState: () => state,
+        send: cmd => sendCommand(cmd),
+        subscribe: fn => bridgeListeners.push(fn)
+      };
 
       function drawHealthPlot(plot, key, min, max) {
         let path = '';
@@ -2844,15 +3283,23 @@
         el.valRoll.textContent = Number(st.r).toFixed(1);
         const clawDegClamped = Math.max(0, Number(st.c) || 0);
         el.valClaw.textContent = clawDegClamped.toFixed(1);
+        const wristDeg = st.w !== undefined ? Number(st.w) : 150.0;
+        el.valWrist.textContent = wristDeg.toFixed(1);
 
         el.valJ2.textContent = st.j2;
         el.valJ3.textContent = st.j3;
         el.valJ4.textContent = st.j4 !== undefined ? st.j4 : '—';
+        el.valJ5.textContent = st.j5 !== undefined ? st.j5 : '—';
 
         // Lift (top motor) gauge, -120..+120 deg scale
         const liftDeg = Number(st.l) || 0;
         el.valLift.textContent = liftDeg.toFixed(1);
         el.svgLiftNeedle.setAttribute('cx', mapAngleToSvg(liftDeg, -120, 120).toFixed(1));
+
+        // Rotation gauge, -120..+120 deg scale
+        const rotDeg = Number(st.o) || 0;
+        el.valRot.textContent = rotDeg.toFixed(1);
+        el.svgRotNeedle.setAttribute('cx', mapAngleToSvg(rotDeg, -120, 120).toFixed(1));
 
         // Moving indicator
         if (st.mv) {
@@ -2887,7 +3334,7 @@
         el.valWatchdog.style.color = st.wd ? 'var(--danger)' : 'var(--ok)';
 
         // Limit switches D22, D24, D26, D28, D30
-        const pinNames = ['D22', 'D24', 'D26', 'D28', 'D30'];
+        const pinNames = ['D22 (wrist servo)', 'D24', 'D26', 'D28', 'D30'];
         const limStr = String(st.lim || '-----').padEnd(5, '-');
         for (let i = 0; i < 5; i++) {
           const ch = limStr[i];
@@ -2955,20 +3402,41 @@
         }
 
         // Claw Gauge (0 .. cmax)
-        const cmax = Math.max(1, cfg.cmax || 90);
-        el.clawLimLabel.textContent = `[0° .. ${cmax.toFixed(1)}°]`;
+        const cmax = Math.max(1, cfg.cmax || 180);
+        const cmin = cfg.cmin !== undefined ? Number(cfg.cmin) : 0;
+        el.clawLimLabel.textContent = `[${cmin.toFixed(1)}° .. ${cmax.toFixed(1)}°]`;
         const cX = mapAngleToSvg(clawDegClamped, 0, cmax);
         el.svgClawNeedle.setAttribute('cx', cX.toFixed(1));
         el.svgClawFill.setAttribute('width', cX.toFixed(1));
+
+        // Wrist Gauge (wmin .. wmax)
+        const wmin = cfg.wmin !== undefined ? Number(cfg.wmin) : 0;
+        const wmax = Math.max(wmin + 1, cfg.wmax !== undefined ? Number(cfg.wmax) : 300);
+        el.wristLimLabel.textContent = `[${wmin.toFixed(1)}° .. ${wmax.toFixed(1)}°]`;
+        const wX = mapAngleToSvg(wristDeg, wmin, wmax);
+        el.svgWristNeedle.setAttribute('cx', wX.toFixed(1));
+        el.svgWristFill.setAttribute('width', wX.toFixed(1));
       }
 
       function updateConfigUI() {
         const cfg = state.cfg;
         el.inpCfgGear.value = cfg.gear;
         el.inpCfgLiftGear.value = cfg.lgear !== undefined ? cfg.lgear : 1.0;
+        el.inpCfgRotGear.value = cfg.rgear !== undefined ? cfg.rgear : 1.0;
         el.inpCfgMax.value = cfg.max;
         el.inpCfgAcc.value = cfg.acc;
-        el.valCfgCmax.textContent = Number(cfg.cmax || 90).toFixed(1);
+        el.valCfgCmax.textContent = Number(cfg.cmax || 180).toFixed(1);
+        el.valCfgCmin.textContent = Number(cfg.cmin || 0).toFixed(1);
+        if (document.activeElement !== el.inpClawMin && document.activeElement !== el.inpClawMax) {
+          el.inpClawMin.value = cfg.cmin !== undefined ? cfg.cmin : 0;
+          el.inpClawMax.value = cfg.cmax !== undefined ? cfg.cmax : 180;
+        }
+        el.valCfgWmin.textContent = Number(cfg.wmin !== undefined ? cfg.wmin : 0).toFixed(1);
+        el.valCfgWmax.textContent = Number(cfg.wmax !== undefined ? cfg.wmax : 300).toFixed(1);
+        if (document.activeElement !== el.inpWristMin && document.activeElement !== el.inpWristMax) {
+          el.inpWristMin.value = cfg.wmin !== undefined ? cfg.wmin : 0;
+          el.inpWristMax.value = cfg.wmax !== undefined ? cfg.wmax : 300;
+        }
         const copen = cfg.copen !== undefined ? Number(cfg.copen) : 150;
         const cdirSign = (cfg.cdir !== undefined && Number(cfg.cdir) < 0) ? '-' : '+';
         if (el.clawServoInfo) {
@@ -2979,6 +3447,7 @@
           el.chkInvJ2.checked = Boolean(cfg.inv[0]);
           el.chkInvJ3.checked = Boolean(cfg.inv[1]);
           el.chkInvJ4.checked = Boolean(cfg.inv[2]);
+          el.chkInvJ5.checked = Boolean(cfg.inv[3]);
         }
 
         if (Array.isArray(cfg.lim) && cfg.lim.length === 4) {
@@ -3157,18 +3626,21 @@
         state.pointerJog.roll = 0;
         state.pointerJog.claw = 0;
         state.pointerJog.lift = 0;
+        state.pointerJog.rot = 0;
+        state.pointerJog.wrist = 0;
         state.pointerRaw.j2 = 0;
         state.pointerRaw.j3 = 0;
         state.pointerRaw.j4 = 0;
+        state.pointerRaw.j5 = 0;
         document.querySelectorAll('.keycap.lit').forEach(c => c.classList.remove('lit'));
         document.querySelectorAll('.active-hold').forEach(b => b.classList.remove('active-hold'));
         if (sendZeroV && state.connected) {
           if (state.wasJoggingV) {
-            sendCommand('V 0 0 0 0');
+            sendCommand('V 0 0 0 0 0 0');
             state.wasJoggingV = false;
           }
           if (state.wasJoggingM) {
-            sendCommand('M 0 0 0');
+            sendCommand('M 0 0 0 0');
             state.wasJoggingM = false;
           }
         } else {
@@ -3197,9 +3669,10 @@
         const isQueryKey = e.key === '?';
 
         const handledCodes = new Set([
-          'KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyR', 'KeyF',
+          'KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyR', 'KeyF', 'KeyT', 'KeyG',
+          'KeyY', 'KeyH',
           'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
-          'Space', 'KeyE', 'KeyZ', 'KeyH'
+          'Space', 'KeyE', 'KeyZ', 'KeyO'
         ]);
 
         if (!handledCodes.has(code) && !isQueryKey) return;
@@ -3222,6 +3695,10 @@
           case 'KeyD':
           case 'KeyR':
           case 'KeyF':
+          case 'KeyT':
+          case 'KeyG':
+          case 'KeyY':
+          case 'KeyH':
           case 'ArrowLeft':
           case 'ArrowRight': {
             state.heldKeys.add(code);
@@ -3254,8 +3731,8 @@
             openZeroConfirm();
             break;
           }
-          case 'KeyH': {
-            flashKeycap('KeyH');
+          case 'KeyO': {
+            flashKeycap('KeyO');
             sendCommand('HC');
             break;
           }
@@ -3293,8 +3770,10 @@
 
       // On-screen pointer-hold buttons for Pitch/Roll/Claw (V)
       function bindHoldButton(btn, onPress, onRelease) {
+        let pointerHeld = false;
         const release = () => {
-          if (btn.classList.contains('active-hold')) {
+          if (pointerHeld) {
+            pointerHeld = false;
             btn.classList.remove('active-hold');
             onRelease();
           }
@@ -3302,6 +3781,7 @@
         btn.addEventListener('pointerdown', (e) => {
           if (currentTest) return;
           e.preventDefault();
+          pointerHeld = true;
           btn.classList.add('active-hold');
           onPress();
         });
@@ -3330,10 +3810,24 @@
         bindHoldButton(btn, () => { state.pointerJog.lift = dir; }, () => { if (state.pointerJog.lift === dir) state.pointerJog.lift = 0; });
       });
 
-      // Raw motor test hold buttons (M <j2> <j3> <j4>)
+      document.querySelectorAll('[data-jog-rot]').forEach((btn) => {
+        const dir = parseInt(btn.getAttribute('data-jog-rot'), 10);
+        bindHoldButton(btn, () => { state.pointerJog.rot = dir; }, () => { if (state.pointerJog.rot === dir) state.pointerJog.rot = 0; });
+      });
+
+      document.querySelectorAll('[data-jog-wrist]').forEach((btn) => {
+        const dir = parseInt(btn.getAttribute('data-jog-wrist'), 10);
+        bindHoldButton(btn, () => { state.pointerJog.wrist = dir; }, () => { if (state.pointerJog.wrist === dir) state.pointerJog.wrist = 0; });
+      });
+
+      // Raw motor test hold buttons (M <j2> <j3> <j4> <j5>)
       document.querySelectorAll('[data-raw-j4]').forEach((btn) => {
         const dir = parseInt(btn.getAttribute('data-raw-j4'), 10);
         bindHoldButton(btn, () => { state.pointerRaw.j4 = dir; }, () => { if (state.pointerRaw.j4 === dir) state.pointerRaw.j4 = 0; });
+      });
+      document.querySelectorAll('[data-raw-j5]').forEach((btn) => {
+        const dir = parseInt(btn.getAttribute('data-raw-j5'), 10);
+        bindHoldButton(btn, () => { state.pointerRaw.j5 = dir; }, () => { if (state.pointerRaw.j5 === dir) state.pointerRaw.j5 = 0; });
       });
       document.querySelectorAll('[data-raw-j2]').forEach((btn) => {
         const dir = parseInt(btn.getAttribute('data-raw-j2'), 10);
@@ -3369,33 +3863,34 @@
         const mag = (state.shiftHeld || el.chkPrecision.checked) ? 25 : 100;
 
         // Check raw motor hold first
-        if (state.pointerRaw.j2 !== 0 || state.pointerRaw.j3 !== 0 || state.pointerRaw.j4 !== 0) {
+        if (state.pointerRaw.j2 !== 0 || state.pointerRaw.j3 !== 0 || state.pointerRaw.j4 !== 0 || state.pointerRaw.j5 !== 0) {
           const m2 = state.pointerRaw.j2 * mag;
           const m3 = state.pointerRaw.j3 * mag;
           const m4 = state.pointerRaw.j4 * mag;
-          sendCommand(`M ${m2} ${m3} ${m4}`);
+          const m5 = state.pointerRaw.j5 * mag;
+          sendCommand(`M ${m2} ${m3} ${m4} ${m5}`);
           state.wasJoggingM = true;
           return;
         } else if (state.wasJoggingM) {
-          sendCommand('M 0 0 0');
+          sendCommand('M 0 0 0 0');
           state.wasJoggingM = false;
         }
 
         // Compute desired pitch, roll, claw directions from keyboard + pointer
         let pDir = state.pointerJog.pitch;
-        if (state.heldKeys.has('KeyW')) pDir += 1;
-        if (state.heldKeys.has('KeyS')) pDir -= 1;
+        if (state.heldKeys.has('KeyA')) pDir += 1;
+        if (state.heldKeys.has('KeyD')) pDir -= 1;
         pDir = Math.max(-1, Math.min(1, pDir));
 
         let rDir = state.pointerJog.roll;
-        if (state.heldKeys.has('KeyD')) rDir += 1;
-        if (state.heldKeys.has('KeyA')) rDir -= 1;
+        if (state.heldKeys.has('KeyS')) rDir += 1;
+        if (state.heldKeys.has('KeyW')) rDir -= 1;
         rDir = Math.max(-1, Math.min(1, rDir));
 
         let cDir = state.pointerJog.claw;
-        // Left Arrow = Claw Close (+), Right Arrow = Claw Open (-)
-        if (state.heldKeys.has('ArrowLeft')) cDir += 1;
-        if (state.heldKeys.has('ArrowRight')) cDir -= 1;
+        // Right Arrow = Claw Close (+), Left Arrow = Claw Open (-)
+        if (state.heldKeys.has('ArrowRight')) cDir += 1;
+        if (state.heldKeys.has('ArrowLeft')) cDir -= 1;
         cDir = Math.max(-1, Math.min(1, cDir));
 
         // R = lift up (+), F = lift down (-): the top motor
@@ -3406,6 +3901,22 @@
         document.getElementById('btnJogLiftUp').classList.toggle('active-hold', lDir > 0);
         document.getElementById('btnJogLiftDown').classList.toggle('active-hold', lDir < 0);
 
+        // T = rotation (+), G = rotation (-)
+        let oDir = state.pointerJog.rot;
+        if (state.heldKeys.has('KeyT')) oDir += 1;
+        if (state.heldKeys.has('KeyG')) oDir -= 1;
+        oDir = Math.max(-1, Math.min(1, oDir));
+        document.getElementById('btnJogRotPlus').classList.toggle('active-hold', oDir > 0);
+        document.getElementById('btnJogRotMinus').classList.toggle('active-hold', oDir < 0);
+
+        // Y = wrist (+), H = wrist (-)
+        let wDir = state.pointerJog.wrist;
+        if (state.heldKeys.has('KeyY')) wDir += 1;
+        if (state.heldKeys.has('KeyH')) wDir -= 1;
+        wDir = Math.max(-1, Math.min(1, wDir));
+        document.getElementById('btnJogWristPlus').classList.toggle('active-hold', wDir > 0);
+        document.getElementById('btnJogWristMinus').classList.toggle('active-hold', wDir < 0);
+
         // Visual feedback on on-screen buttons when keyboard keys held
         document.getElementById('btnJogPitchUp').classList.toggle('active-hold', pDir > 0);
         document.getElementById('btnJogPitchDown').classList.toggle('active-hold', pDir < 0);
@@ -3414,13 +3925,13 @@
         document.getElementById('btnJogClawClose').classList.toggle('active-hold', cDir > 0);
         document.getElementById('btnJogClawOpen').classList.toggle('active-hold', cDir < 0);
 
-        const anyMotionHeld = (pDir !== 0 || rDir !== 0 || cDir !== 0 || lDir !== 0);
+        const anyMotionHeld = (pDir !== 0 || rDir !== 0 || cDir !== 0 || lDir !== 0 || oDir !== 0 || wDir !== 0);
         if (anyMotionHeld) {
-          sendCommand(`V ${pDir * mag} ${rDir * mag} ${cDir * mag} ${lDir * mag}`);
+          sendCommand(`V ${pDir * mag} ${rDir * mag} ${cDir * mag} ${lDir * mag} ${oDir * mag} ${wDir * mag}`);
           state.wasJoggingV = true;
         } else if (state.wasJoggingV) {
-          // Released: send V 0 0 0 0 once
-          sendCommand('V 0 0 0 0');
+          // Released: send V 0 0 0 0 0 0 once
+          sendCommand('V 0 0 0 0 0 0');
           state.wasJoggingV = false;
         } else {
           // Every 200 ms (every 4th 50ms tick), send P while connected and idle
@@ -3467,23 +3978,47 @@
       el.btnClawHome.addEventListener('click', () => sendCommand('HC'));
       el.btnClawSetMax.addEventListener('click', () => sendCommand('KC'));
       el.btnClawFlipDir.addEventListener('click', () => sendCommand('CDIR'));
+      el.btnClawLimApply.addEventListener('click', () => {
+        const lo = parseFloat(el.inpClawMin.value);
+        const hi = parseFloat(el.inpClawMax.value);
+        if (Number.isNaN(lo) || Number.isNaN(hi) || lo < 0 || hi > 300 || lo >= hi) {
+          appendLog('Claw limits must be 0 <= min < max <= 300', 'log-err');
+          return;
+        }
+        sendCommand(`KL ${lo} ${hi}`);
+      });
+      el.btnWristLimApply.addEventListener('click', () => {
+        const lo = parseFloat(el.inpWristMin.value);
+        const hi = parseFloat(el.inpWristMax.value);
+        if (Number.isNaN(lo) || Number.isNaN(hi) || lo < 0 || hi > 300 || lo >= hi) {
+          appendLog('Wrist limits must be 0 <= min < max <= 300', 'log-err');
+          return;
+        }
+        sendCommand(`KW ${lo} ${hi}`);
+      });
 
-      // Go-to joints & claw
+      // Go-to joints, claw & wrist
       el.btnGoJoints.addEventListener('click', () => {
         const p = parseFloat(el.inpGoPitch.value) || 0;
         const r = parseFloat(el.inpGoRoll.value) || 0;
         const l = parseFloat(el.inpGoLift.value) || 0;
-        sendCommand(`G ${p} ${r} ${l}`);
+        const o = parseFloat(el.inpGoRot.value) || 0;
+        sendCommand(`G ${p} ${r} ${l} ${o}`);
       });
       el.btnGoZeroPose.addEventListener('click', () => {
         el.inpGoPitch.value = '0';
         el.inpGoRoll.value = '0';
         el.inpGoLift.value = '0';
-        sendCommand('G 0 0 0');
+        el.inpGoRot.value = '0';
+        sendCommand('G 0 0 0 0');
       });
       el.btnGoClaw.addEventListener('click', () => {
         const c = parseFloat(el.inpGoClaw.value) || 0;
         sendCommand(`GC ${c}`);
+      });
+      el.btnGoWrist.addEventListener('click', () => {
+        const w = parseFloat(el.inpGoWrist.value);
+        sendCommand(`GW ${Number.isNaN(w) ? 0 : w}`);
       });
 
       // Soft limits
@@ -3508,18 +4043,21 @@
         const max = parseInt(el.inpCfgMax.value, 10) || 1200;
         const acc = parseInt(el.inpCfgAcc.value, 10) || 1500;
         const lgear = parseFloat(el.inpCfgLiftGear.value) || 1.0;
-        sendCommand(`CFG ${gear} ${max} ${acc} ${lgear}`);
+        const rgear = parseFloat(el.inpCfgRotGear.value) || 1.0;
+        sendCommand(`CFG ${gear} ${max} ${acc} ${lgear} ${rgear}`);
       });
 
       function sendInvertConfig() {
         const i2 = el.chkInvJ2.checked ? 1 : 0;
         const i3 = el.chkInvJ3.checked ? 1 : 0;
         const i4 = el.chkInvJ4.checked ? 1 : 0;
-        sendCommand(`INV ${i2} ${i3} ${i4}`);
+        const i5 = el.chkInvJ5.checked ? 1 : 0;
+        sendCommand(`INV ${i2} ${i3} ${i4} ${i5}`);
       }
       el.chkInvJ2.addEventListener('change', sendInvertConfig);
       el.chkInvJ3.addEventListener('change', sendInvertConfig);
       el.chkInvJ4.addEventListener('change', sendInvertConfig);
+      el.chkInvJ5.addEventListener('change', sendInvertConfig);
 
       // Log clear & manual command
       el.btnClearLog.addEventListener('click', () => {
@@ -3538,5 +4076,9 @@
       appendLog('Dashboard ready. Click "Connect USB Serial" or "Start Demo / Simulator".', 'log-msg');
     })();
   </script>
+  <script src="arm3d-kinematics.js"></script>
+  <script src="holo/arm-model.js"></script>
+  <script src="holo/holo-fx.js"></script>
+  <script src="holo/holo.js"></script>
 </body>
 </html>

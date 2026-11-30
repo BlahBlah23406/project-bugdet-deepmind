@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Holo Lab FX — Dev Preview</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap">
+  <link rel="stylesheet" href="holo.css">
+  <!-- Mirror index.html inline global selectors AFTER holo.css to verify cascade isolation -->
+  <style>
+    :root { --bg: #0f141c; --panel: #171f2c; --panel-alt: #1f293a; --text: #e6edf7; --border: #2c384e; --brand: #4da3ff; --brand-text: #081526; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, sans-serif; }
+    header { display: flex; padding: 12px 16px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 12px; }
+    button { font: inherit; font-size: 0.875rem; font-weight: 600; padding: 7px 13px; border-radius: 7px; border: 1px solid var(--border); background: var(--panel-alt); color: var(--text); cursor: pointer; }
+    button:hover:not(:disabled) { filter: brightness(1.06); border-color: var(--brand); }
+    button:active:not(:disabled) { transform: translateY(1px); background: var(--brand); color: var(--brand-text); border-color: var(--brand); }
+    input[type="number"], input[type="text"] { width: 100%; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel-alt); color: var(--text); }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+  <!-- Exact #holo markup from dashboard/index.html (visible for dev preview) -->
+  <div id="holo" class="holo holo-boot" role="dialog" aria-modal="true" aria-label="Holo Lab 3D arm view">
+    <div id="holoStage" class="holo-stage"></div>
+    <div class="holo-scanlines" aria-hidden="true"></div>
+    <div class="holo-vignette" aria-hidden="true"></div>
+
+    <header class="holo-top">
+      <div class="holo-title"><span class="holo-logo">◈</span> ARM-01 <span class="holo-dim">// HOLO LAB</span></div>
+      <div class="holo-top-right">
+        <span id="holoLink" class="holo-chip sim">SIMULATOR · ACTIVE</span>
+        <button type="button" id="holoConnect" class="holo-btn">Connect USB</button>
+        <button type="button" id="holoSim" class="holo-btn active">Simulator</button>
+        <button type="button" id="holoDrivers" class="holo-btn active">Drivers on</button>
+        <button type="button" id="holoStop" class="holo-btn holo-stop">STOP</button>
+        <button type="button" id="holoExit" class="holo-btn">Replay Boot</button>
+      </div>
+    </header>
+
+    <aside class="holo-panel holo-left">
+      <h3 class="holo-h">Joint Control</h3>
+      <div id="holoJoints"></div>
+      <div class="holo-row">
+        <button type="button" id="holoSend" class="holo-btn holo-primary">Execute move</button>
+        <button type="button" id="holoMatch" class="holo-btn">Sync to arm</button>
+        <button type="button" id="holoHome" class="holo-btn">Home</button>
+      </div>
+    </aside>
+
+    <aside class="holo-panel holo-right">
+      <h3 class="holo-h">Target Lock</h3>
+      <div class="holo-xyz">
+        <label class="holo-field"><span>X fwd</span><input type="number" id="holoPtX" class="holo-num" step="5" value="285"></label>
+        <label class="holo-field"><span>Y left</span><input type="number" id="holoPtY" class="holo-num" step="5" value="-115"></label>
+        <label class="holo-field"><span>Z up</span><input type="number" id="holoPtZ" class="holo-num" step="5" value="185"></label>
+      </div>
+      <div class="holo-joint">
+        <div class="holo-joint-head">
+          <span class="holo-joint-name">Target plane <span class="holo-joint-key">below 0 = under floor</span></span>
+          <span id="holoHeightVal" class="holo-joint-live">185 mm</span>
+        </div>
+        <input type="range" id="holoHeight" class="holo-range" min="-400" max="700" step="5" value="185">
+      </div>
+      <label class="holo-field"><span>Claw approach</span>
+        <select id="holoApproach" class="holo-select">
+          <option value="auto">Auto · prefer down</option>
+          <option value="-90">Straight down</option>
+          <option value="-45">45° down</option>
+          <option value="0">Level</option>
+        </select>
+      </label>
+      <div class="holo-row">
+        <button type="button" id="holoGoPoint" class="holo-btn holo-primary">Engage</button>
+      </div>
+      <label class="holo-check"><input type="checkbox" id="holoClickPick" checked> Click view to target</label>
+      <label class="holo-check"><input type="checkbox" id="holoAutoSend" checked> Auto-execute on release / click</label>
+      <details class="holo-details">
+        <summary>Calibration</summary>
+        <p class="holo-note">Lengths in mm and joint directions (±1). Measure the real arm; saved in this browser.</p>
+        <div id="holoDims" class="holo-dims"></div>
+        <button type="button" id="holoDimsReset" class="holo-btn">Reset</button>
+      </details>
+    </aside>
+
+    <footer class="holo-bottom">
+      <div class="holo-readout"><span class="holo-dim">GRIP</span> <span id="holoTip">X 248 · Y 84 · Z 392 mm</span></div>
+      <div id="holoStatus" class="holo-status ok" role="status">Target reachable</div>
+      <div class="holo-hint">DRAG ORBIT · SCROLL ZOOM · CLICK TARGET · ESC EXIT</div>
+    </footer>
+    <div id="holoLoadError" class="holo-error hidden">Holo Lab needs internet once to load three.js (cdn.jsdelivr.net).</div>
+  </div>
+
+  <script src="../arm3d-kinematics.js"></script>
+  <script src="arm-model.js"></script>
+  <script src="holo-fx.js"></script>
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // Remove boot class after 1.4 s (just like holo.js)
+    const holoEl = document.getElementById('holo');
+    let bootTimer = setTimeout(() => holoEl.classList.remove('holo-boot'), 1400);
+
+    // Populate joint rows matching exact documented .holo-joint markup
+    const JOINT_SPECS = [
+      { id: 'o', name: 'Base yaw',       key: 'Q / E', min: -180, max: 180, live: 18,  ghost: -22 },
+      { id: 'p', name: 'Shoulder pitch', key: 'A / D', min: -110, max: 110, live: 24,  ghost: 46  },
+      { id: 'r', name: 'Upper roll',     key: 'R / F', min: -180, max: 180, live: 0,   ghost: 20  },
+      { id: 'l', name: 'Elbow lift',     key: 'W / S', min: -150, max: 150, live: 62,  ghost: 54  },
+      { id: 'w', name: 'Wrist pitch',    key: 'T / G', min: -120, max: 120, live: 32,  ghost: 55  },
+      { id: 'c', name: 'Claw grip',      key: '[ / ]', min: 0,    max: 100, live: 38,  ghost: 72  }
+    ];
+
+    const livePose = {};
+    const ghostPose = {};
+    const jointsHost = document.getElementById('holoJoints');
+    const jointInputs = {};
+
+    for (const j of JOINT_SPECS) {
+      livePose[j.id] = j.live;
+      ghostPose[j.id] = j.ghost;
+
+      const row = document.createElement('div');
+      row.className = 'holo-joint';
+      row.dataset.joint = j.id;
+      row.innerHTML = `
+        <div class="holo-joint-head">
+          <span class="holo-joint-name">${j.name} <span class="holo-joint-key">${j.key}</span></span>
+          <span class="holo-joint-val">
+            <input type="number" name="joint_${j.id}_num" class="holo-num" min="${j.min}" max="${j.max}" step="1" value="${j.ghost}">
+            <span class="holo-joint-live">now ${j.live.toFixed(1)}${j.id === 'c' ? '%' : '°'}</span>
+          </span>
+        </div>
+        <input type="range" name="joint_${j.id}_range" class="holo-range" min="${j.min}" max="${j.max}" step="1" value="${j.ghost}">
+      `;
+      const num = row.querySelector('input[type="number"]');
+      const rng = row.querySelector('input[type="range"]');
+      const liveLbl = row.querySelector('.holo-joint-live');
+      const sync = (val) => {
+        const v = Math.max(j.min, Math.min(j.max, Number(val) || 0));
+        ghostPose[j.id] = v;
+        num.value = v;
+        rng.value = v;
+        ghostRig.setPose(ghostPose);
+      };
+      rng.addEventListener('input', () => sync(rng.value));
+      num.addEventListener('change', () => sync(num.value));
+      jointInputs[j.id] = { num, rng, liveLbl, unit: j.id === 'c' ? '%' : '°' };
+      jointsHost.appendChild(row);
+    }
+
+    // Populate calibration dimensions grid (label > span + input)
+    const DIMS = [
+      ['Base H (mm)', 150], ['Upper (mm)', 230],
+      ['Forearm (mm)', 200], ['Tool (mm)', 140],
+      ['Rot dir', 1], ['Pitch dir', 1]
+    ];
+    const dimsHost = document.getElementById('holoDims');
+    for (const [label, val] of DIMS) {
+      const el = document.createElement('label');
+      const key = label.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+      el.innerHTML = `<span>${label}</span><input type="number" name="dim_${key}" value="${val}">`;
+      dimsHost.appendChild(el);
+    }
+
+    // ── Scene, Renderer, Camera, OrbitControls, HoloFX ──────────────────────
+
+    const stage = document.getElementById('holoStage');
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
+    stage.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(42, stage.clientWidth / stage.clientHeight, 2, 12000);
+    camera.up.set(0, 0, 1);
+    camera.position.set(1500, -1350, 980);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(60, 0, 340);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 240;
+    controls.maxDistance = 2400;
+    controls.update();
+
+    const fx = await window.HoloFX.create({ THREE, renderer, scene, camera });
+    fx.resize(stage.clientWidth, stage.clientHeight);
+
+    // Create & decorate both live and ghost arms (verifying idempotency by calling decorate twice on live)
+    const liveRig = window.HoloArmModel.build(THREE);
+    const ghostRig = window.HoloArmModel.build(THREE);
+    liveRig.setPose(livePose);
+    ghostRig.setPose(ghostPose);
+
+    fx.decorate(liveRig.root, 'live');
+    fx.decorate(liveRig.root, 'live'); // idempotency check
+    fx.decorate(ghostRig.root, 'ghost');
+
+    scene.add(liveRig.root);
+    scene.add(ghostRig.root);
+
+    // Marker & target height plane
+    const marker = fx.makeMarker();
+    const plane = fx.makePlane();
+    scene.add(marker.object);
+    scene.add(plane.object);
+
+    const targetPt = { x: 285, y: -115, z: 185 };
+    const REACH_R = 540;
+
+    function updateTargetVisuals() {
+      const dist = Math.hypot(targetPt.x, targetPt.y, targetPt.z - 150);
+      const ok = dist <= 570 && dist >= 75;
+      marker.set(targetPt, ok);
+      plane.set(targetPt.z, REACH_R, true);
+      document.getElementById('holoPtX').value = Math.round(targetPt.x);
+      document.getElementById('holoPtY').value = Math.round(targetPt.y);
+      document.getElementById('holoPtZ').value = Math.round(targetPt.z);
+      document.getElementById('holoHeight').value = Math.round(targetPt.z);
+      document.getElementById('holoHeightVal').textContent = `${Math.round(targetPt.z)} mm`;
+      const st = document.getElementById('holoStatus');
+      st.classList.toggle('ok', ok);
+      st.classList.toggle('err', !ok);
+      st.dataset.baseMsg = ok ? 'Target reachable' : 'Outside reach';
+    }
+    updateTargetVisuals();
+
+    // Wire preview UI controls
+    document.getElementById('holoHeight').addEventListener('input', (e) => {
+      targetPt.z = Number(e.target.value);
+      updateTargetVisuals();
+    });
+    for (const [id, axis] of [['holoPtX', 'x'], ['holoPtY', 'y'], ['holoPtZ', 'z']]) {
+      document.getElementById(id).addEventListener('change', (e) => {
+        targetPt[axis] = Number(e.target.value) || 0;
+        updateTargetVisuals();
+      });
+    }
+
+    // Click on stage to place marker on current target plane
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let downPos = null;
+    renderer.domElement.addEventListener('pointerdown', (e) => { downPos = { x: e.clientX, y: e.clientY }; });
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      if (!downPos || Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 5) return;
+      if (!document.getElementById('holoClickPick').checked) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const mathPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -targetPt.z);
+      const hit = new THREE.Vector3();
+      if (raycaster.ray.intersectPlane(mathPlane, hit)) {
+        targetPt.x = hit.x;
+        targetPt.y = hit.y;
+        updateTargetVisuals();
+      }
+    });
+
+    document.getElementById('holoSend').addEventListener('click', () => {
+      for (const j of JOINT_SPECS) {
+        livePose[j.id] = ghostPose[j.id];
+        jointInputs[j.id].liveLbl.textContent = `now ${livePose[j.id].toFixed(1)}${jointInputs[j.id].unit}`;
+      }
+      liveRig.setPose(livePose);
+    });
+
+    document.getElementById('holoHome').addEventListener('click', () => {
+      for (const j of JOINT_SPECS) {
+        ghostPose[j.id] = j.id === 'c' ? 50 : 0;
+        jointInputs[j.id].num.value = ghostPose[j.id];
+        jointInputs[j.id].rng.value = ghostPose[j.id];
+      }
+      ghostRig.setPose(ghostPose);
+    });
+
+    document.getElementById('holoExit').addEventListener('click', () => {
+      clearTimeout(bootTimer);
+      holoEl.classList.remove('holo-boot');
+      void holoEl.offsetWidth;
+      holoEl.classList.add('holo-boot');
+      bootTimer = setTimeout(() => holoEl.classList.remove('holo-boot'), 1400);
+    });
+
+    // Cycle link badge state for previewing .live / .sim / offline styles
+    const linkModes = [
+      { cls: 'sim',  text: 'SIMULATOR · ACTIVE' },
+      { cls: 'live', text: 'USB LIVE · 115200' },
+      { cls: '',     text: 'OFFLINE · PREVIEW' }
+    ];
+    let linkIdx = 0;
+    document.getElementById('holoConnect').addEventListener('click', () => {
+      linkIdx = (linkIdx + 1) % linkModes.length;
+      const chip = document.getElementById('holoLink');
+      chip.className = 'holo-chip' + (linkModes[linkIdx].cls ? ' ' + linkModes[linkIdx].cls : '');
+      chip.textContent = linkModes[linkIdx].text;
+    });
+
+    window.addEventListener('resize', () => {
+      fx.resize(stage.clientWidth, stage.clientHeight);
+    });
+
+    // Animation loop + live FPS meter
+    const clock = new THREE.Clock();
+    let frames = 0;
+    let fpsAccum = 0;
+    const statusEl = document.getElementById('holoStatus');
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = clock.getDelta();
+      const elapsed = clock.elapsedTime;
+      controls.update();
+      fx.update(dt, elapsed);
+      fx.render();
+
+      frames++;
+      fpsAccum += dt;
+      if (fpsAccum >= 0.5) {
+        const fps = Math.round(frames / fpsAccum);
+        statusEl.textContent = `${statusEl.dataset.baseMsg || 'TARGET LOCK'} · ${fps} FPS`;
+        frames = 0;
+        fpsAccum = 0;
+      }
+    }
+    animate();
+
+    // Expose handle for quick DevTools inspection
+    window.__devHolo = { fx, camera, controls, targetPt, updateTargetVisuals, liveRig, ghostRig };
+  </script>
+</body>
+</html>
